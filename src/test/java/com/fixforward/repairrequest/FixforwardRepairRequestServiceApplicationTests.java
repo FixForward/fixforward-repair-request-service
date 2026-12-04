@@ -3,6 +3,7 @@ package com.fixforward.repairrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -23,6 +24,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -61,25 +63,43 @@ class FixforwardRepairRequestServiceApplicationTests {
 
     @DynamicPropertySource
     static void configurePostgreSql(DynamicPropertyRegistry registry) {
+
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
+
+        // Test-only Base64 secret representing 32 bytes.
+        // Never use this value outside automated tests.
+        registry.add(
+                "fixforward.jwt.secret",
+                () -> "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+        );
     }
+
+    // =========================================================
+    // DATABASE AND FLYWAY TESTS
+    // =========================================================
 
     @Test
     void contextLoadsAndConnectsToPostgreSql() {
+
         Integer result = jdbcTemplate.queryForObject(
-                "SELECT 1", Integer.class);
+                "SELECT 1",
+                Integer.class
+        );
 
         assertThat(result).isEqualTo(1);
     }
 
     @Test
     void flywayAppliesBothMigrationsAndCreatesExpectedTables() {
+
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history "
-                        + "WHERE version IN ('1', '2') AND success = TRUE ORDER BY installed_rank",
-                String.class);
+                        + "WHERE version IN ('1', '2') "
+                        + "AND success = TRUE ORDER BY installed_rank",
+                String.class
+        );
 
         List<String> applicationTables = jdbcTemplate.queryForList(
                 "SELECT table_name FROM information_schema.tables "
@@ -87,7 +107,8 @@ class FixforwardRepairRequestServiceApplicationTests {
                         + "AND table_type = 'BASE TABLE' "
                         + "AND table_name <> 'flyway_schema_history' "
                         + "ORDER BY table_name",
-                String.class);
+                String.class
+        );
 
         assertThat(versions).containsExactly("1", "2");
 
@@ -99,7 +120,8 @@ class FixforwardRepairRequestServiceApplicationTests {
                         + "JOIN pg_class t ON t.oid = c.conrelid "
                         + "WHERE t.relname = 'repair_requests' "
                         + "AND c.contype = 'f'",
-                Integer.class);
+                Integer.class
+        );
 
         assertThat(externalForeignKeyCount).isZero();
     }
@@ -107,6 +129,7 @@ class FixforwardRepairRequestServiceApplicationTests {
     @Test
     @Transactional
     void persistsRepairRequestAndAssociatedFaultDetails() {
+
         UUID customerId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
 
@@ -155,6 +178,7 @@ class FixforwardRepairRequestServiceApplicationTests {
     @Test
     @Transactional
     void databaseRejectsDuplicateFaultDetailsForSameRequest() {
+
         RepairRequest request = new RepairRequest(
                 UUID.randomUUID(),
                 UUID.randomUUID()
@@ -187,6 +211,7 @@ class FixforwardRepairRequestServiceApplicationTests {
     @Test
     @Transactional
     void databaseRejectsBlankFaultDescription() {
+
         RepairRequest request = new RepairRequest(
                 UUID.randomUUID(),
                 UUID.randomUUID()
@@ -213,6 +238,7 @@ class FixforwardRepairRequestServiceApplicationTests {
     @Test
     @Transactional
     void databaseRejectsMissingCustomerId() {
+
         LocalDateTime now = LocalDateTime.now();
 
         assertThatThrownBy(() -> jdbcTemplate.update(
@@ -230,6 +256,7 @@ class FixforwardRepairRequestServiceApplicationTests {
     @Test
     @Transactional
     void databaseRejectsMissingProductId() {
+
         LocalDateTime now = LocalDateTime.now();
 
         assertThatThrownBy(() -> jdbcTemplate.update(
@@ -247,6 +274,7 @@ class FixforwardRepairRequestServiceApplicationTests {
     @Test
     @Transactional
     void faultDetailsUpdateTimestampChangesWhenEntityIsUpdated() {
+
         RepairRequest request = new RepairRequest(
                 UUID.randomUUID(),
                 UUID.randomUUID()
@@ -287,12 +315,19 @@ class FixforwardRepairRequestServiceApplicationTests {
                 .isEqualTo("Updated fault description");
     }
 
+    // =========================================================
+    // AUTHENTICATED REPAIR REQUEST CREATION TESTS
+    // =========================================================
+
     @Test
     void createsRepairRequestThroughHttpEndpoint() throws Exception {
 
-        UUID customerId = UUID.randomUUID();
+        UUID authenticatedCustomerId = UUID.randomUUID();
+        UUID spoofedCustomerId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
 
+        // Deliberately include a forged customerId.
+        // It must never determine the persisted customer identity.
         String requestBody = """
                 {
                     "customerId": "%s",
@@ -303,20 +338,34 @@ class FixforwardRepairRequestServiceApplicationTests {
                         "additionalInformation": "Humming noise"
                     }
                 }
-                """.formatted(customerId, productId);
+                """.formatted(spoofedCustomerId, productId);
 
-        MvcResult result = mockMvc.perform(post("/api/v1/repair-requests")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(requestBody))
+        MvcResult result = mockMvc.perform(
+                post("/api/v1/repair-requests")
+                        .with(jwt()
+                                .jwt(token -> token.claim(
+                                        "userId",
+                                        authenticatedCustomerId.toString()
+                                ))
+                                .authorities(
+                                        new SimpleGrantedAuthority("ROLE_CUSTOMER")
+                                ))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody)
+        )
                 .andExpect(status().isCreated())
                 .andReturn();
 
         JsonNode response = objectMapper.readTree(
-                result.getResponse().getContentAsString());
+                result.getResponse().getContentAsString()
+        );
 
         assertThat(response.path("id").asString()).isNotBlank();
+
         assertThat(response.path("customerId").asString())
-                .isEqualTo(customerId.toString());
+                .isEqualTo(authenticatedCustomerId.toString())
+                .isNotEqualTo(spoofedCustomerId.toString());
+
         assertThat(response.path("productId").asString())
                 .isEqualTo(productId.toString());
 
@@ -329,6 +378,20 @@ class FixforwardRepairRequestServiceApplicationTests {
 
         assertThat(response.path("createdAt").asString()).isNotBlank();
         assertThat(response.path("updatedAt").asString()).isNotBlank();
+
+        // Verify the actual persisted customer UUID in PostgreSQL.
+        UUID repairRequestId =
+                UUID.fromString(response.path("id").asString());
+
+        UUID persistedCustomerId = jdbcTemplate.queryForObject(
+                "SELECT customer_id FROM repair_requests WHERE id = ?",
+                UUID.class,
+                repairRequestId
+        );
+
+        assertThat(persistedCustomerId)
+                .isEqualTo(authenticatedCustomerId)
+                .isNotEqualTo(spoofedCustomerId);
     }
 
     @Test
@@ -336,11 +399,11 @@ class FixforwardRepairRequestServiceApplicationTests {
 
         Integer recordsBefore = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM repair_requests",
-                Integer.class);
+                Integer.class
+        );
 
         String requestBody = """
                 {
-                    "customerId": "%s",
                     "productId": "%s",
                     "faultDetails": {
                         "faultDescription": "   ",
@@ -348,16 +411,29 @@ class FixforwardRepairRequestServiceApplicationTests {
                         "additionalInformation": null
                     }
                 }
-                """.formatted(UUID.randomUUID(), UUID.randomUUID());
+                """.formatted(UUID.randomUUID());
 
-        MvcResult result = mockMvc.perform(post("/api/v1/repair-requests")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(requestBody))
+        UUID authenticatedCustomerId = UUID.randomUUID();
+
+        MvcResult result = mockMvc.perform(
+                post("/api/v1/repair-requests")
+                        .with(jwt()
+                                .jwt(token -> token.claim(
+                                        "userId",
+                                        authenticatedCustomerId.toString()
+                                ))
+                                .authorities(
+                                        new SimpleGrantedAuthority("ROLE_CUSTOMER")
+                                ))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody)
+        )
                 .andExpect(status().isBadRequest())
                 .andReturn();
 
         JsonNode response = objectMapper.readTree(
-                result.getResponse().getContentAsString());
+                result.getResponse().getContentAsString()
+        );
 
         assertThat(response.path("message").asString())
                 .isEqualTo("Request validation failed");
@@ -366,8 +442,121 @@ class FixforwardRepairRequestServiceApplicationTests {
 
         Integer recordsAfter = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM repair_requests",
-                Integer.class);
+                Integer.class
+        );
 
         assertThat(recordsAfter).isEqualTo(recordsBefore);
+    }
+
+    // =========================================================
+    // AUTHENTICATION AND AUTHORIZATION TESTS
+    // =========================================================
+
+    @Test
+    void rejectsRepairRequestCreationWithoutAuthentication() throws Exception {
+
+        String requestBody = """
+                {
+                    "productId": "%s",
+                    "faultDetails": {
+                        "faultDescription": "Machine is not working",
+                        "errorCode": null,
+                        "additionalInformation": null
+                    }
+                }
+                """.formatted(UUID.randomUUID());
+
+        mockMvc.perform(
+                post("/api/v1/repair-requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody)
+        )
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void rejectsRepairRequestCreationForNonCustomerRole() throws Exception {
+
+        String requestBody = """
+                {
+                    "productId": "%s",
+                    "faultDetails": {
+                        "faultDescription": "Machine is not working",
+                        "errorCode": null,
+                        "additionalInformation": null
+                    }
+                }
+                """.formatted(UUID.randomUUID());
+
+        mockMvc.perform(
+                post("/api/v1/repair-requests")
+                        .with(jwt()
+                                .jwt(token -> token.claim(
+                                        "userId",
+                                        UUID.randomUUID().toString()
+                                ))
+                                .authorities(
+                                        new SimpleGrantedAuthority("ROLE_PROVIDER")
+                                ))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody)
+        )
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void rejectsAuthenticatedTokenWithoutUserIdClaim() throws Exception {
+
+        String requestBody = """
+                {
+                    "productId": "%s",
+                    "faultDetails": {
+                        "faultDescription": "Machine is not working",
+                        "errorCode": null,
+                        "additionalInformation": null
+                    }
+                }
+                """.formatted(UUID.randomUUID());
+
+        mockMvc.perform(
+                post("/api/v1/repair-requests")
+                        .with(jwt()
+                                .authorities(
+                                        new SimpleGrantedAuthority("ROLE_CUSTOMER")
+                                ))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody)
+        )
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void rejectsAuthenticatedTokenWithInvalidUserIdClaim() throws Exception {
+
+        String requestBody = """
+                {
+                    "productId": "%s",
+                    "faultDetails": {
+                        "faultDescription": "Machine is not working",
+                        "errorCode": null,
+                        "additionalInformation": null
+                    }
+                }
+                """.formatted(UUID.randomUUID());
+
+        mockMvc.perform(
+                post("/api/v1/repair-requests")
+                        .with(jwt()
+                                .jwt(token -> token.claim(
+                                        "userId",
+                                        "not-a-valid-uuid"
+                                ))
+                                .authorities(
+                                        new SimpleGrantedAuthority("ROLE_CUSTOMER")
+                                ))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody)
+        )
+                .andExpect(status().isUnauthorized());
     }
 }
