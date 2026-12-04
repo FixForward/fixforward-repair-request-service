@@ -6,6 +6,8 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
+import com.fixforward.repairrequest.validation.UniqueUuidList;
+
 public class CreateRepairRequestRequest {
 
     @NotNull
@@ -15,6 +17,7 @@ public class CreateRepairRequestRequest {
     @Valid
     private CreateFaultDetailsRequest faultDetails;
 
+    @UniqueUuidList
     private List<UUID> attachmentDocumentIds;
 
     public UUID getProductId() {

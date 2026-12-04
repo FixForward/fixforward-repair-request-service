@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -522,6 +523,64 @@ class FixforwardRepairRequestServiceApplicationTests {
         assertThat(recordsAfter).isEqualTo(recordsBefore);
     }
 
+    @Test
+    void rejectsDuplicateAttachmentIdsDuringRequestValidation() throws Exception {
+
+        Integer recordsBefore = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM repair_requests",
+                Integer.class
+        );
+
+        UUID customerId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        UUID attachmentId = UUID.randomUUID();
+
+        String requestBody = """
+                {
+                    "productId": "%s",
+                    "faultDetails": {
+                        "faultDescription": "Machine is not draining",
+                        "errorCode": null,
+                        "additionalInformation": null
+                    },
+                    "attachmentDocumentIds": ["%s", "%s"]
+                }
+                """.formatted(productId, attachmentId, attachmentId);
+
+        MvcResult result = mockMvc.perform(
+                post("/api/v1/repair-requests")
+                        .with(jwt()
+                                .jwt(token -> token.claim(
+                                        "userId",
+                                        customerId.toString()
+                                ))
+                                .authorities(
+                                        new SimpleGrantedAuthority("ROLE_CUSTOMER")
+                                ))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody)
+        )
+                .andExpect(status().isBadRequest())
+                .andReturn();
+
+        JsonNode response = objectMapper.readTree(
+                result.getResponse().getContentAsString()
+        );
+
+        assertThat(response.path("fieldErrors")
+                .has("attachmentDocumentIds"))
+                .isTrue();
+        assertThat(response.path("message").asString())
+                .isEqualTo("Request validation failed");
+
+        Integer recordsAfter = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM repair_requests",
+                Integer.class
+        );
+
+        assertThat(recordsAfter).isEqualTo(recordsBefore);
+        verifyNoInteractions(productServiceClient);
+    }
     // =========================================================
     // AUTHENTICATION AND AUTHORIZATION TESTS
     // =========================================================
