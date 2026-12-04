@@ -56,6 +56,15 @@ The customer identity must never be supplied or controlled by the request body.
 | faultDetails.errorCode | String | No | Error code, maximum 100 characters |
 | faultDetails.additionalInformation | String | No | Additional fault information |
 
+### Request validation
+
+- productId and faultDetails are required.
+- faultDetails.faultDescription must contain at least one non-whitespace character.
+- faultDetails.errorCode is optional and may contain at most 100 characters.
+- attachmentDocumentIds is optional; when provided, every ID must be present only once.
+- Each attachment must be an accessible, fully uploaded REPAIR_PHOTO or REPAIR_VIDEO document. The service verifies this with Document Service before saving the repair request.
+- Invalid request fields return HTTP 400 with a fieldErrors object. Invalid attachment ownership or document state is rejected before persistence.
+
 `customerId` is not accepted as an input field. It is derived from the authenticated JWT.
 
 ## 2. Product Ownership Verification
