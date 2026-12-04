@@ -1,281 +1,308 @@
-{
-  "info": {
-    "name": "FixForward - Repair Request Service",
-    "description": "K4.5 authenticated repair request creation and security tests.",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-  },
-  "auth": {
-    "type": "bearer",
-    "bearer": [
-      {
-        "key": "token",
-        "value": "{{accessToken}}",
-        "type": "string"
-      }
-    ]
-  },
-  "item": [
-    {
-      "name": "00 - Health Checks",
-      "item": [
-        {
-          "name": "Health Check",
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "url": "{{baseUrl}}/actuator/health"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Health endpoint returns 200', function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "01 - Repair Request Creation",
-      "item": [
-        {
-          "name": "Create Repair Request - Authenticated Customer",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n    \"productId\": \"660e8400-e29b-41d4-a716-446655440000\",\n    \"faultDetails\": {\n        \"faultDescription\": \"Washing machine is not draining\",\n        \"errorCode\": null,\n        \"additionalInformation\": \"Machine makes a humming noise\"\n    }\n}"
-            },
-            "url": "{{baseUrl}}/api/v1/repair-requests"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Creation returns 201', function () {",
-                  "    pm.response.to.have.status(201);",
-                  "});",
-                  "",
-                  "pm.test('Response contains repair request ID', function () {",
-                  "    const body = pm.response.json();",
-                  "    pm.expect(body.id).to.be.a('string');",
-                  "});",
-                  "",
-                  "pm.test('Response contains authenticated customer ID', function () {",
-                  "    const body = pm.response.json();",
-                  "    pm.expect(body.customerId).to.be.a('string');",
-                  "});",
-                  "",
-                  "pm.test('Response contains product ID and fault details', function () {",
-                  "    const body = pm.response.json();",
-                  "    pm.expect(body.productId).to.be.a('string');",
-                  "    pm.expect(body.faultDetails.faultDescription).to.be.a('string');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "02 - Validation Errors",
-      "item": [
-        {
-          "name": "Blank Fault Description - Expect 400",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n    \"productId\": \"660e8400-e29b-41d4-a716-446655440000\",\n    \"faultDetails\": {\n        \"faultDescription\": \"   \",\n        \"errorCode\": null,\n        \"additionalInformation\": null\n    }\n}"
-            },
-            "url": "{{baseUrl}}/api/v1/repair-requests"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Blank description returns 400', function () {",
-                  "    pm.response.to.have.status(400);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "03 - Authentication and Authorization",
-      "item": [
-        {
-          "name": "Missing Bearer Token - Expect 401",
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n    \"productId\": \"660e8400-e29b-41d4-a716-446655440000\",\n    \"faultDetails\": {\n        \"faultDescription\": \"Machine is not working\"\n    }\n}"
-            },
-            "url": "{{baseUrl}}/api/v1/repair-requests"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Missing token returns 401', function () {",
-                  "    pm.response.to.have.status(401);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Invalid Bearer Token - Expect 401",
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer invalid-token"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n    \"productId\": \"660e8400-e29b-41d4-a716-446655440000\",\n    \"faultDetails\": {\n        \"faultDescription\": \"Machine is not working\"\n    }\n}"
-            },
-            "url": "{{baseUrl}}/api/v1/repair-requests"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Invalid token returns 401', function () {",
-                  "    pm.response.to.have.status(401);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Authenticated Provider - Expect 403",
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{providerAccessToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n    \"productId\": \"660e8400-e29b-41d4-a716-446655440000\",\n    \"faultDetails\": {\n        \"faultDescription\": \"Machine is not working\"\n    }\n}"
-            },
-            "url": "{{baseUrl}}/api/v1/repair-requests"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Non-customer role returns 403', function () {",
-                  "    pm.response.to.have.status(403);",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Customer ID Spoofing Attempt",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n    \"customerId\": \"11111111-1111-4111-8111-111111111111\",\n    \"productId\": \"660e8400-e29b-41d4-a716-446655440000\",\n    \"faultDetails\": {\n        \"faultDescription\": \"Attempt to spoof customer identity\",\n        \"errorCode\": null,\n        \"additionalInformation\": null\n    }\n}"
-            },
-            "url": "{{baseUrl}}/api/v1/repair-requests"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Spoofing request is created for authenticated customer', function () {",
-                  "    pm.response.to.have.status(201);",
-                  "    const body = pm.response.json();",
-                  "    pm.expect(body.customerId).to.be.a('string');",
-                  "    pm.expect(body.customerId).to.not.eql('11111111-1111-4111-8111-111111111111');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    }
-  ]
+﻿{
+    "info":  {
+                 "description":  "K4.5 authenticated customer identity and K4.6 Product Service ownership verification tests.",
+                 "name":  "FixForward - Repair Request Service",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+             },
+    "auth":  {
+                 "bearer":  [
+                                {
+                                    "key":  "token",
+                                    "type":  "string",
+                                    "value":  "{{accessToken}}"
+                                }
+                            ],
+                 "type":  "bearer"
+             },
+    "item":  [
+                 {
+                     "name":  "00 - Health Checks",
+                     "item":  [
+                                  {
+                                      "name":  "Health Check",
+                                      "request":  {
+                                                      "method":  "GET",
+                                                      "url":  "{{baseUrl}}/actuator/health",
+                                                      "auth":  {
+                                                                   "type":  "noauth"
+                                                               }
+                                                  },
+                                      "event":  [
+                                                    {
+                                                        "script":  {
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027Health endpoint returns 200\u0027, function () {",
+                                                                                    "    pm.response.to.have.status(200);",
+                                                                                    "});"
+                                                                                ],
+                                                                       "type":  "text/javascript"
+                                                                   },
+                                                        "listen":  "test"
+                                                    }
+                                                ]
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "01 - Product Ownership Verification",
+                     "item":  [
+                                  {
+                                      "name":  "Create Repair Request - Product Owned by Authenticated Customer",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "raw":  "{\"productId\":\"{{productId}}\",\"faultDetails\":{\"faultDescription\":\"Washing machine is not draining\",\"errorCode\":null,\"additionalInformation\":\"Machine makes a humming noise\"}}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "url":  "{{baseUrl}}/api/v1/repair-requests"
+                                                  },
+                                      "event":  [
+                                                    {
+                                                        "script":  {
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027Owned product request returns 201\u0027, function () {",
+                                                                                    "    pm.response.to.have.status(201);",
+                                                                                    "});",
+                                                                                    "const body = pm.response.json();",
+                                                                                    "pm.test(\u0027Response contains repair request ID\u0027, function () {",
+                                                                                    "    pm.expect(body.id).to.be.a(\u0027string\u0027);",
+                                                                                    "});",
+                                                                                    "pm.test(\u0027Response contains authenticated customer ID\u0027, function () {",
+                                                                                    "    pm.expect(body.customerId).to.be.a(\u0027string\u0027);",
+                                                                                    "});",
+                                                                                    "pm.test(\u0027Response contains requested product ID\u0027, function () {",
+                                                                                    "    pm.expect(body.productId).to.eql(pm.environment.get(\u0027productId\u0027));",
+                                                                                    "});",
+                                                                                    "pm.test(\u0027Response contains fault details\u0027, function () {",
+                                                                                    "    pm.expect(body.faultDetails.faultDescription).to.be.a(\u0027string\u0027);",
+                                                                                    "});"
+                                                                                ],
+                                                                       "type":  "text/javascript"
+                                                                   },
+                                                        "listen":  "test"
+                                                    }
+                                                ]
+                                  },
+                                  {
+                                      "name":  "Create Repair Request - Product Not Owned or Unknown - Expect 404",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "raw":  "{\"productId\":\"{{unownedProductId}}\",\"faultDetails\":{\"faultDescription\":\"Ownership rejection test\",\"errorCode\":null,\"additionalInformation\":\"This request must not be persisted\"}}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "url":  "{{baseUrl}}/api/v1/repair-requests"
+                                                  },
+                                      "event":  [
+                                                    {
+                                                        "script":  {
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027Product not owned or unknown returns 404\u0027, function () {",
+                                                                                    "    pm.response.to.have.status(404);",
+                                                                                    "});"
+                                                                                ],
+                                                                       "type":  "text/javascript"
+                                                                   },
+                                                        "listen":  "test"
+                                                    }
+                                                ]
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "02 - Validation Errors",
+                     "item":  [
+                                  {
+                                      "name":  "Blank Fault Description - Expect 400",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "raw":  "{\"productId\":\"{{productId}}\",\"faultDetails\":{\"faultDescription\":\"   \",\"errorCode\":null,\"additionalInformation\":null}}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "url":  "{{baseUrl}}/api/v1/repair-requests"
+                                                  },
+                                      "event":  [
+                                                    {
+                                                        "script":  {
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027Blank description returns 400\u0027, function () {",
+                                                                                    "    pm.response.to.have.status(400);",
+                                                                                    "});"
+                                                                                ],
+                                                                       "type":  "text/javascript"
+                                                                   },
+                                                        "listen":  "test"
+                                                    }
+                                                ]
+                                  }
+                              ]
+                 },
+                 {
+                     "name":  "03 - Authentication and Authorization",
+                     "item":  [
+                                  {
+                                      "name":  "Missing Bearer Token - Expect 401",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "raw":  "{\"productId\":\"{{productId}}\",\"faultDetails\":{\"faultDescription\":\"Machine is not working\"}}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "url":  "{{baseUrl}}/api/v1/repair-requests",
+                                                      "auth":  {
+                                                                   "type":  "noauth"
+                                                               }
+                                                  },
+                                      "event":  [
+                                                    {
+                                                        "script":  {
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027Missing token returns 401\u0027, function () {",
+                                                                                    "    pm.response.to.have.status(401);",
+                                                                                    "});"
+                                                                                ],
+                                                                       "type":  "text/javascript"
+                                                                   },
+                                                        "listen":  "test"
+                                                    }
+                                                ]
+                                  },
+                                  {
+                                      "name":  "Invalid Bearer Token - Expect 401",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     },
+                                                                     {
+                                                                         "key":  "Authorization",
+                                                                         "value":  "Bearer invalid-token"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "raw":  "{\"productId\":\"{{productId}}\",\"faultDetails\":{\"faultDescription\":\"Machine is not working\"}}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "url":  "{{baseUrl}}/api/v1/repair-requests",
+                                                      "auth":  {
+                                                                   "type":  "noauth"
+                                                               }
+                                                  },
+                                      "event":  [
+                                                    {
+                                                        "script":  {
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027Invalid token returns 401\u0027, function () {",
+                                                                                    "    pm.response.to.have.status(401);",
+                                                                                    "});"
+                                                                                ],
+                                                                       "type":  "text/javascript"
+                                                                   },
+                                                        "listen":  "test"
+                                                    }
+                                                ]
+                                  },
+                                  {
+                                      "name":  "Authenticated Provider - Expect 403",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "raw":  "{\"productId\":\"{{productId}}\",\"faultDetails\":{\"faultDescription\":\"Machine is not working\"}}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "url":  "{{baseUrl}}/api/v1/repair-requests",
+                                                      "auth":  {
+                                                                   "bearer":  [
+                                                                                  {
+                                                                                      "key":  "token",
+                                                                                      "type":  "string",
+                                                                                      "value":  "{{providerAccessToken}}"
+                                                                                  }
+                                                                              ],
+                                                                   "type":  "bearer"
+                                                               }
+                                                  },
+                                      "event":  [
+                                                    {
+                                                        "script":  {
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027Non-customer role returns 403\u0027, function () {",
+                                                                                    "    pm.response.to.have.status(403);",
+                                                                                    "});"
+                                                                                ],
+                                                                       "type":  "text/javascript"
+                                                                   },
+                                                        "listen":  "test"
+                                                    }
+                                                ]
+                                  },
+                                  {
+                                      "name":  "Customer ID Spoofing Attempt",
+                                      "request":  {
+                                                      "method":  "POST",
+                                                      "header":  [
+                                                                     {
+                                                                         "key":  "Content-Type",
+                                                                         "value":  "application/json"
+                                                                     }
+                                                                 ],
+                                                      "body":  {
+                                                                   "raw":  "{\"customerId\":\"11111111-1111-4111-8111-111111111111\",\"productId\":\"{{productId}}\",\"faultDetails\":{\"faultDescription\":\"Attempt to spoof customer identity\",\"errorCode\":null,\"additionalInformation\":null}}",
+                                                                   "mode":  "raw"
+                                                               },
+                                                      "url":  "{{baseUrl}}/api/v1/repair-requests"
+                                                  },
+                                      "event":  [
+                                                    {
+                                                        "script":  {
+                                                                       "exec":  [
+                                                                                    "pm.test(\u0027Spoofing request is created for authenticated customer\u0027, function () {",
+                                                                                    "    pm.response.to.have.status(201);",
+                                                                                    "    const body = pm.response.json();",
+                                                                                    "    pm.expect(body.customerId).to.be.a(\u0027string\u0027);",
+                                                                                    "    pm.expect(body.customerId).to.not.eql(\u002711111111-1111-4111-8111-111111111111\u0027);",
+                                                                                    "});"
+                                                                                ],
+                                                                       "type":  "text/javascript"
+                                                                   },
+                                                        "listen":  "test"
+                                                    }
+                                                ]
+                                  }
+                              ]
+                 }
+             ]
 }

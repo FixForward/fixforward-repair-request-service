@@ -3,6 +3,10 @@ package com.fixforward.repairrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -22,18 +26,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.fixforward.repairrequest.client.ProductServiceClient;
 import com.fixforward.repairrequest.entity.FaultDetails;
 import com.fixforward.repairrequest.entity.RepairRequest;
 
@@ -60,6 +68,14 @@ class FixforwardRepairRequestServiceApplicationTests {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    /*
+     * Product Service is tested separately in ProductServiceClientTest.
+     * Mocking it here keeps these database and HTTP integration tests
+     * independent of a running Product Service.
+     */
+    @MockitoBean
+    private ProductServiceClient productServiceClient;
 
     @DynamicPropertySource
     static void configurePostgreSql(DynamicPropertyRegistry registry) {
@@ -326,8 +342,6 @@ class FixforwardRepairRequestServiceApplicationTests {
         UUID spoofedCustomerId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
 
-        // Deliberately include a forged customerId.
-        // It must never determine the persisted customer identity.
         String requestBody = """
                 {
                     "customerId": "%s",
@@ -379,7 +393,6 @@ class FixforwardRepairRequestServiceApplicationTests {
         assertThat(response.path("createdAt").asString()).isNotBlank();
         assertThat(response.path("updatedAt").asString()).isNotBlank();
 
-        // Verify the actual persisted customer UUID in PostgreSQL.
         UUID repairRequestId =
                 UUID.fromString(response.path("id").asString());
 
@@ -392,6 +405,67 @@ class FixforwardRepairRequestServiceApplicationTests {
         assertThat(persistedCustomerId)
                 .isEqualTo(authenticatedCustomerId)
                 .isNotEqualTo(spoofedCustomerId);
+
+        // The ownership verification must happen for a successful request.
+        verify(productServiceClient)
+                .verifyProductOwnership(eq(productId), anyString());
+    }
+
+    @Test
+    void rejectsRepairRequestWhenProductIsNotOwnedByAuthenticatedCustomer()
+            throws Exception {
+
+        UUID authenticatedCustomerId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+
+        Integer recordsBefore = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM repair_requests",
+                Integer.class
+        );
+
+        String requestBody = """
+                {
+                    "productId": "%s",
+                    "faultDetails": {
+                        "faultDescription": "Washing machine is not draining",
+                        "errorCode": null,
+                        "additionalInformation": "Ownership verification test"
+                    }
+                }
+                """.formatted(productId);
+
+        doThrow(new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Product not found or not accessible"
+        ))
+                .when(productServiceClient)
+                .verifyProductOwnership(eq(productId), anyString());
+
+        mockMvc.perform(
+                post("/api/v1/repair-requests")
+                        .with(jwt()
+                                .jwt(token -> token.claim(
+                                        "userId",
+                                        authenticatedCustomerId.toString()
+                                ))
+                                .authorities(
+                                        new SimpleGrantedAuthority("ROLE_CUSTOMER")
+                                ))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody)
+        )
+                .andExpect(status().isNotFound());
+
+        verify(productServiceClient)
+                .verifyProductOwnership(eq(productId), anyString());
+
+        Integer recordsAfter = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM repair_requests",
+                Integer.class
+        );
+
+        // Failed ownership verification must not persist a repair request.
+        assertThat(recordsAfter).isEqualTo(recordsBefore);
     }
 
     @Test

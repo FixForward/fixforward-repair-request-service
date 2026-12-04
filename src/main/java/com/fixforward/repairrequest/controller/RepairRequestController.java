@@ -15,7 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.fixforward.repairrequest.dto.request.CreateRepairRequestRequest;
 import com.fixforward.repairrequest.dto.response.RepairRequestResponse;
-import com.fixforward.repairrequest.service.RepairRequestService;
+import com.fixforward.repairrequest.service.RepairRequestCreationService;
 
 import jakarta.validation.Valid;
 
@@ -23,11 +23,12 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/v1/repair-requests")
 public class RepairRequestController {
 
-    private final RepairRequestService repairRequestService;
+    private final RepairRequestCreationService creationService;
 
     public RepairRequestController(
-            RepairRequestService repairRequestService) {
-        this.repairRequestService = repairRequestService;
+            RepairRequestCreationService creationService) {
+
+        this.creationService = creationService;
     }
 
     @PostMapping
@@ -37,9 +38,12 @@ public class RepairRequestController {
 
         UUID customerId = extractCustomerId(jwt);
 
+        String accessToken = jwt.getTokenValue();
+
         RepairRequestResponse response =
-                repairRequestService.createRepairRequest(
+                creationService.createRepairRequest(
                         customerId,
+                        accessToken,
                         request
                 );
 
@@ -61,6 +65,7 @@ public class RepairRequestController {
 
         if (!(userIdClaim instanceof String userId)
                 || userId.isBlank()) {
+
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Authenticated token does not contain a valid customer identity"
@@ -69,7 +74,9 @@ public class RepairRequestController {
 
         try {
             return UUID.fromString(userId);
+
         } catch (IllegalArgumentException exception) {
+
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Authenticated token contains an invalid customer identity"
