@@ -71,9 +71,50 @@ Migration validation is enabled. A failed migration or validation prevents a suc
 
 Hibernate uses `spring.jpa.hibernate.ddl-auto=validate`. Flyway owns schema changes; Hibernate must not create, update, or drop application tables automatically.
 
-K4.2 includes `V1__baseline_repair_request_schema.sql`. It is intentionally a baseline-only migration that does not create business tables. It verifies Flyway discovery and application while keeping the RepairRequest and FaultDetails schema work for K4.3.
+- `V1__baseline_repair_request_schema.sql` establishes the initial Flyway baseline.
+- `V2__create_repair_request_and_fault_details_tables.sql` creates the K4.3 repair request persistence tables.
 
-## 4. Verify the database integration
+Do not edit an already-applied migration. Introduce subsequent schema changes as new versioned migrations.
+
+## 4. K4.3 Repair Request Schema
+
+### repair_requests
+
+| Column | PostgreSQL type | Constraint / purpose |
+|---|---|---|
+| id | UUID | Primary key |
+| customer_id | UUID | Required external Customer reference |
+| product_id | UUID | Required external Product reference |
+| created_at | TIMESTAMP WITHOUT TIME ZONE | Required, immutable creation timestamp |
+| updated_at | TIMESTAMP WITHOUT TIME ZONE | Required update timestamp |
+
+Indexes:
+- `idx_repair_requests_customer_id`
+- `idx_repair_requests_product_id`
+
+Customer and product identifiers are UUID references. They do not create foreign keys to another microservice database.
+
+### fault_details
+
+| Column | PostgreSQL type | Constraint / purpose |
+|---|---|---|
+| id | UUID | Primary key |
+| repair_request_id | UUID | Required unique foreign key to repair_requests |
+| fault_description | TEXT | Required and must not be blank |
+| error_code | VARCHAR(100) | Optional error code |
+| additional_information | TEXT | Optional supporting information |
+| created_at | TIMESTAMP WITHOUT TIME ZONE | Required creation timestamp |
+| updated_at | TIMESTAMP WITHOUT TIME ZONE | Required update timestamp |
+
+The relationship is one-to-one: a repair request can have at most one associated FaultDetails record.
+
+The database enforces uniqueness on `repair_request_id`. Deleting a repair request cascades to its associated fault details.
+
+Customer and Product records are not deleted or modified by this relationship.
+
+The JPA entities use lifecycle callbacks for creation and update timestamps. Hibernate validates mappings against the Flyway-managed schema.
+
+## 5. Verify the database integration
 
 Docker Desktop must be running because the integration tests use a disposable PostgreSQL 16 container.
 
@@ -88,7 +129,13 @@ The tests verify that:
 
 - Spring Boot starts with PostgreSQL available.
 - A JDBC query succeeds against PostgreSQL.
-- Flyway records the version 1 baseline migration as successful.
-- No business tables exist yet (the Flyway history table is excluded from this check).
+- Flyway successfully applies V1 and V2.
+- Hibernate validates both entity mappings against the PostgreSQL schema.
+- Both repair request tables exist.
+- RepairRequest and FaultDetails records persist successfully.
+- Database constraints reject duplicate fault details and blank descriptions.
+- Missing customer and product identifiers are rejected.
+- Customer and Product identifiers remain external UUID references without cross-service foreign keys.
+- Creation and update timestamps are populated and updated through entity lifecycle callbacks.
 
 The Testcontainers database is disposable and independent of the developer's local `repair_request_db`.

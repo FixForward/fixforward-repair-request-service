@@ -42,7 +42,7 @@ macOS / Linux:
 ./mvnw clean verify
 ```
 
-The integration tests start a disposable PostgreSQL 16 container and verify database connectivity, Flyway baseline migration application, and the absence of business tables at this phase.
+The integration tests start a disposable PostgreSQL 16 container and verify database connectivity, Flyway migration application, Hibernate schema validation, repair request and fault details persistence, and database constraints.
 
 ## Run locally
 
