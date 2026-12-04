@@ -14,7 +14,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import tools.jackson.databind.JsonNode;
@@ -22,6 +24,9 @@ import tools.jackson.databind.ObjectMapper;
 
 import jakarta.persistence.EntityManager;
 
+import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,6 +46,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.rabbitmq.RabbitMQContainer;
 
 import com.fixforward.repairrequest.client.ProductServiceClient;
 import com.fixforward.repairrequest.entity.FaultDetails;
@@ -62,6 +68,10 @@ class FixforwardRepairRequestServiceApplicationTests {
                     .withUsername("repair_request_test_user")
                     .withPassword("test_only_password");
 
+    @Container
+    private static final RabbitMQContainer RABBITMQ =
+            new RabbitMQContainer("rabbitmq:4-management");
+
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
@@ -80,6 +90,12 @@ class FixforwardRepairRequestServiceApplicationTests {
     @Autowired
     private RepairRequestService repairRequestService;
 
+    @Autowired
+    private AmqpAdmin amqpAdmin;
+
+    @Autowired
+    private RabbitTemplate rabbitTemplate;
+
     /*
      * Product Service is tested separately in ProductServiceClientTest.
      * Mocking it here keeps these database and HTTP integration tests
@@ -94,6 +110,10 @@ class FixforwardRepairRequestServiceApplicationTests {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("spring.rabbitmq.host", RABBITMQ::getHost);
+        registry.add("spring.rabbitmq.port", RABBITMQ::getAmqpPort);
+        registry.add("spring.rabbitmq.username", () -> "guest");
+        registry.add("spring.rabbitmq.password", () -> "guest");
 
         // Test-only Base64 secret representing 32 bytes.
         // Never use this value outside automated tests.
@@ -116,6 +136,31 @@ class FixforwardRepairRequestServiceApplicationTests {
         );
 
         assertThat(result).isEqualTo(1);
+    }
+
+    @Test
+    void publishesAndReceivesJsonThroughRabbitMq() {
+
+        Queue queue = new Queue(
+                "k4-11-test-" + UUID.randomUUID(),
+                false,
+                true,
+                true
+        );
+        amqpAdmin.declareQueue(queue);
+
+        Map<String, String> event = new HashMap<>();
+        event.put("eventId", "test-event-id");
+        event.put("eventType", "test.event");
+
+        rabbitTemplate.convertAndSend("", queue.getName(), event);
+
+        Object received = rabbitTemplate.receiveAndConvert(queue.getName());
+
+        assertThat(received).isInstanceOf(Map.class);
+        Map<?, ?> receivedEvent = (Map<?, ?>) received;
+        assertThat(receivedEvent.get("eventId")).isEqualTo("test-event-id");
+        assertThat(receivedEvent.get("eventType")).isEqualTo("test.event");
     }
 
     @Test
