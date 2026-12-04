@@ -16,60 +16,56 @@ Payload fields include a unique `eventId`, event type/version/time, repair reque
 
 The exchange is declared by this service. Downstream services declare their own durable queues and bindings using the shared integration topology. Publisher confirms and mandatory routing are enabled in application configuration; retry/outbox handling is a separate follow-up task.
 
-## `AIRepairAssessmentCompleted` v1
+## AI repair-assessment events — J2.5–J2.7 shared contract
 
-The Repair Request Service consumes this event after AI Service has successfully assessed a repair request. The AI Service publisher is a later implementation task; it must use this contract when it is added.
+The following contract is jointly agreed by Kashyap and Raja. It supersedes the earlier per-event queue names, routing keys, flat payload examples and `eventType` envelope used in this document. The canonical, complete specification is maintained in the Infrastructure repository at [RabbitMQ Event Contract — J2.5–J2.7](https://github.com/FixForward/fixforward-infrastructure/blob/main/docs/architecture/rabbitmq-event-contracts.md).
 
-| Setting | Value |
-|---|---|
-| Exchange | `fixforward.events` (durable topic) |
-| Routing key | `ai-repair-assessment.completed.v1` |
-| Queue | `repair-request.ai-assessment-completed.v1` (durable) |
-| Event type | `AIRepairAssessmentCompleted` |
-| Schema version | `1` |
-
-Required JSON fields:
-
-```json
-{
-  "eventId": "2a7e4f4a-1af9-4bd5-a321-75c39edcd913",
-  "eventType": "AIRepairAssessmentCompleted",
-  "schemaVersion": 1,
-  "occurredAt": "2026-12-04T12:30:00Z",
-  "repairRequestId": "6170d214-3484-4d9e-a996-c56af173bce9",
-  "assessmentId": "7e7c9529-c8d9-4e44-9efc-59b38374555c"
-}
-```
-
-The consumer validates every required field and the event type/version. When the repair request is `PENDING` or `RETRYING`, it changes the status to `READY_FOR_MATCHING`. Repeated deliveries and late deliveries after the request has moved to another status are safe no-ops. An event for an unknown request is rejected to the durable dead-letter queue `repair-request.ai-assessment-completed.dlq`, bound through `fixforward.events.dlx`. The consumer does not yet implement retry scheduling; that is planned for K4.15.
-
-## `AIRepairAssessmentFailed` v1
-
-The Repair Request Service consumes this event when an assessment attempt fails. The AI Service publisher and retry policy are a later implementation task; the publisher must follow this v1 contract.
+### Shared topology
 
 | Setting | Value |
 |---|---|
 | Exchange | `fixforward.events` (durable topic) |
-| Routing key | `ai-repair-assessment.failed.v1` |
-| Queue | `repair-request.ai-assessment-failed.v1` (durable) |
-| Event type | `AIRepairAssessmentFailed` |
-| Schema version | `1` |
+| Consumer queue | `fixforward.repair-request-service.ai-assessment` (durable) |
+| Completion routing key | `ai.repair-assessment.completed.v1` |
+| Terminal failure routing key | `ai.repair-assessment.failed.v1` |
+| Dead-letter exchange | `fixforward.events.dlx` (durable direct) |
+| Dead-letter queue | `fixforward.repair-request-service.ai-assessment.dlq` (durable) |
+| DLQ routing key | `repair-request-service.ai-assessment.dead` |
 
-Required JSON fields:
+The Repair Request Service owns its consumer queue, bindings, dead-letter association, retry policy and DLQ. The AI Service declares/uses the main topic exchange only. Both event routes bind to the same consumer queue.
 
-```json
-{
-  "eventId": "6f1c8dc8-3f62-4b5e-8a9d-e8cb3f598af3",
-  "eventType": "AIRepairAssessmentFailed",
-  "schemaVersion": 1,
-  "occurredAt": "2026-12-04T12:35:00Z",
-  "repairRequestId": "6170d214-3484-4d9e-a996-c56af173bce9",
-  "failureCode": "AI_PROVIDER_UNAVAILABLE",
-  "retryable": true,
-  "attemptNumber": 1
-}
-```
+### Event names and envelope
 
-The consumer validates the envelope and required fields. When `retryable` is true, the request moves to `RETRYING`; when false, it moves to `FAILED`. Duplicate events are safe, and a late failure cannot undo a completed assessment. Invalid events and events for unknown requests are routed to `repair-request.ai-assessment-failed.dlq` through `fixforward.events.dlx`.
+- `AIRepairAssessmentCompleted`
+- `AIRepairAssessmentFailed`
 
-Retry execution and backoff belong to the AI Service. K4.15 handles the repair request's visible pending/retrying/failed state from these event outcomes; it does not itself call the AI provider or re-publish work.
+The common JSON envelope is `eventId` (UUID), `eventName`, `schemaVersion` (integer, initially 1), `occurredAt` (ISO-8601), `producer` (exactly `fixforward-ai-service`), `correlationId` (the `repairRequestId`), and nested `data`.
+
+### Completion data
+
+- `repairRequestId` (UUID)
+- `aiTaskId` (UUID)
+- `assessmentId` (UUID)
+- `assessmentSchemaVersion` (string; currently `"1"`)
+- `assessment` (persisted validated assessment object matching that assessment schema)
+
+### Terminal failure data
+
+- `repairRequestId` (UUID)
+- `aiTaskId` (UUID)
+- `failureCode` (sanitised stable code)
+- `failureStage`: `PROVIDER_CALL`, `STRUCTURED_OUTPUT`, or `ASSESSMENT_VALIDATION`
+- `attemptCount` and `maxAttempts` (integers)
+- `terminal` (always `true`)
+- `retryExhaustedAt` (ISO-8601 timestamp, equal to persisted `failedAt`)
+
+### Lifecycle and delivery
+
+- `RETRYING` is intermediate and emits no terminal failure event.
+- `COMPLETED` emits the completion event after persistence.
+- `FAILED` emits the failure event only after attempts are exhausted and the terminal state is persisted.
+- AI Service persists the terminal outcome and outbox event in the same transaction, then publishes persistent JSON with publisher confirms and capped retry for unpublished outbox records.
+- Delivery is at-least-once. Repair Request Service deduplicates by `eventId`, validates the envelope and supported version, and acknowledges only after successful processing/persistence.
+- Consumer retries and DLQ handling belong to Repair Request Service and its infrastructure.
+
+See the canonical Infrastructure contract for full JSON examples, compatibility rules and ownership boundaries.
