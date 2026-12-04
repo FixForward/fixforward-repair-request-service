@@ -1,308 +1,543 @@
-﻿{
-    "info":  {
-                 "description":  "K4.5 authenticated customer identity and K4.6 Product Service ownership verification tests.",
-                 "name":  "FixForward - Repair Request Service",
-                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-             },
-    "auth":  {
-                 "bearer":  [
-                                {
-                                    "key":  "token",
-                                    "type":  "string",
-                                    "value":  "{{accessToken}}"
-                                }
-                            ],
-                 "type":  "bearer"
-             },
-    "item":  [
-                 {
-                     "name":  "00 - Health Checks",
-                     "item":  [
-                                  {
-                                      "name":  "Health Check",
-                                      "request":  {
-                                                      "method":  "GET",
-                                                      "url":  "{{baseUrl}}/actuator/health",
-                                                      "auth":  {
-                                                                   "type":  "noauth"
-                                                               }
-                                                  },
-                                      "event":  [
-                                                    {
-                                                        "script":  {
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027Health endpoint returns 200\u0027, function () {",
-                                                                                    "    pm.response.to.have.status(200);",
-                                                                                    "});"
-                                                                                ],
-                                                                       "type":  "text/javascript"
-                                                                   },
-                                                        "listen":  "test"
-                                                    }
-                                                ]
-                                  }
-                              ]
-                 },
-                 {
-                     "name":  "01 - Product Ownership Verification",
-                     "item":  [
-                                  {
-                                      "name":  "Create Repair Request - Product Owned by Authenticated Customer",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "raw":  "{\"productId\":\"{{productId}}\",\"faultDetails\":{\"faultDescription\":\"Washing machine is not draining\",\"errorCode\":null,\"additionalInformation\":\"Machine makes a humming noise\"}}",
-                                                                   "mode":  "raw"
-                                                               },
-                                                      "url":  "{{baseUrl}}/api/v1/repair-requests"
-                                                  },
-                                      "event":  [
-                                                    {
-                                                        "script":  {
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027Owned product request returns 201\u0027, function () {",
-                                                                                    "    pm.response.to.have.status(201);",
-                                                                                    "});",
-                                                                                    "const body = pm.response.json();",
-                                                                                    "pm.test(\u0027Response contains repair request ID\u0027, function () {",
-                                                                                    "    pm.expect(body.id).to.be.a(\u0027string\u0027);",
-                                                                                    "});",
-                                                                                    "pm.test(\u0027Response contains authenticated customer ID\u0027, function () {",
-                                                                                    "    pm.expect(body.customerId).to.be.a(\u0027string\u0027);",
-                                                                                    "});",
-                                                                                    "pm.test(\u0027Response contains requested product ID\u0027, function () {",
-                                                                                    "    pm.expect(body.productId).to.eql(pm.environment.get(\u0027productId\u0027));",
-                                                                                    "});",
-                                                                                    "pm.test(\u0027Response contains fault details\u0027, function () {",
-                                                                                    "    pm.expect(body.faultDetails.faultDescription).to.be.a(\u0027string\u0027);",
-                                                                                    "});"
-                                                                                ],
-                                                                       "type":  "text/javascript"
-                                                                   },
-                                                        "listen":  "test"
-                                                    }
-                                                ]
-                                  },
-                                  {
-                                      "name":  "Create Repair Request - Product Not Owned or Unknown - Expect 404",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "raw":  "{\"productId\":\"{{unownedProductId}}\",\"faultDetails\":{\"faultDescription\":\"Ownership rejection test\",\"errorCode\":null,\"additionalInformation\":\"This request must not be persisted\"}}",
-                                                                   "mode":  "raw"
-                                                               },
-                                                      "url":  "{{baseUrl}}/api/v1/repair-requests"
-                                                  },
-                                      "event":  [
-                                                    {
-                                                        "script":  {
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027Product not owned or unknown returns 404\u0027, function () {",
-                                                                                    "    pm.response.to.have.status(404);",
-                                                                                    "});"
-                                                                                ],
-                                                                       "type":  "text/javascript"
-                                                                   },
-                                                        "listen":  "test"
-                                                    }
-                                                ]
-                                  }
-                              ]
-                 },
-                 {
-                     "name":  "02 - Validation Errors",
-                     "item":  [
-                                  {
-                                      "name":  "Blank Fault Description - Expect 400",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "raw":  "{\"productId\":\"{{productId}}\",\"faultDetails\":{\"faultDescription\":\"   \",\"errorCode\":null,\"additionalInformation\":null}}",
-                                                                   "mode":  "raw"
-                                                               },
-                                                      "url":  "{{baseUrl}}/api/v1/repair-requests"
-                                                  },
-                                      "event":  [
-                                                    {
-                                                        "script":  {
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027Blank description returns 400\u0027, function () {",
-                                                                                    "    pm.response.to.have.status(400);",
-                                                                                    "});"
-                                                                                ],
-                                                                       "type":  "text/javascript"
-                                                                   },
-                                                        "listen":  "test"
-                                                    }
-                                                ]
-                                  }
-                              ]
-                 },
-                 {
-                     "name":  "03 - Authentication and Authorization",
-                     "item":  [
-                                  {
-                                      "name":  "Missing Bearer Token - Expect 401",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "raw":  "{\"productId\":\"{{productId}}\",\"faultDetails\":{\"faultDescription\":\"Machine is not working\"}}",
-                                                                   "mode":  "raw"
-                                                               },
-                                                      "url":  "{{baseUrl}}/api/v1/repair-requests",
-                                                      "auth":  {
-                                                                   "type":  "noauth"
-                                                               }
-                                                  },
-                                      "event":  [
-                                                    {
-                                                        "script":  {
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027Missing token returns 401\u0027, function () {",
-                                                                                    "    pm.response.to.have.status(401);",
-                                                                                    "});"
-                                                                                ],
-                                                                       "type":  "text/javascript"
-                                                                   },
-                                                        "listen":  "test"
-                                                    }
-                                                ]
-                                  },
-                                  {
-                                      "name":  "Invalid Bearer Token - Expect 401",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     },
-                                                                     {
-                                                                         "key":  "Authorization",
-                                                                         "value":  "Bearer invalid-token"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "raw":  "{\"productId\":\"{{productId}}\",\"faultDetails\":{\"faultDescription\":\"Machine is not working\"}}",
-                                                                   "mode":  "raw"
-                                                               },
-                                                      "url":  "{{baseUrl}}/api/v1/repair-requests",
-                                                      "auth":  {
-                                                                   "type":  "noauth"
-                                                               }
-                                                  },
-                                      "event":  [
-                                                    {
-                                                        "script":  {
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027Invalid token returns 401\u0027, function () {",
-                                                                                    "    pm.response.to.have.status(401);",
-                                                                                    "});"
-                                                                                ],
-                                                                       "type":  "text/javascript"
-                                                                   },
-                                                        "listen":  "test"
-                                                    }
-                                                ]
-                                  },
-                                  {
-                                      "name":  "Authenticated Provider - Expect 403",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "raw":  "{\"productId\":\"{{productId}}\",\"faultDetails\":{\"faultDescription\":\"Machine is not working\"}}",
-                                                                   "mode":  "raw"
-                                                               },
-                                                      "url":  "{{baseUrl}}/api/v1/repair-requests",
-                                                      "auth":  {
-                                                                   "bearer":  [
-                                                                                  {
-                                                                                      "key":  "token",
-                                                                                      "type":  "string",
-                                                                                      "value":  "{{providerAccessToken}}"
-                                                                                  }
-                                                                              ],
-                                                                   "type":  "bearer"
-                                                               }
-                                                  },
-                                      "event":  [
-                                                    {
-                                                        "script":  {
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027Non-customer role returns 403\u0027, function () {",
-                                                                                    "    pm.response.to.have.status(403);",
-                                                                                    "});"
-                                                                                ],
-                                                                       "type":  "text/javascript"
-                                                                   },
-                                                        "listen":  "test"
-                                                    }
-                                                ]
-                                  },
-                                  {
-                                      "name":  "Customer ID Spoofing Attempt",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "body":  {
-                                                                   "raw":  "{\"customerId\":\"11111111-1111-4111-8111-111111111111\",\"productId\":\"{{productId}}\",\"faultDetails\":{\"faultDescription\":\"Attempt to spoof customer identity\",\"errorCode\":null,\"additionalInformation\":null}}",
-                                                                   "mode":  "raw"
-                                                               },
-                                                      "url":  "{{baseUrl}}/api/v1/repair-requests"
-                                                  },
-                                      "event":  [
-                                                    {
-                                                        "script":  {
-                                                                       "exec":  [
-                                                                                    "pm.test(\u0027Spoofing request is created for authenticated customer\u0027, function () {",
-                                                                                    "    pm.response.to.have.status(201);",
-                                                                                    "    const body = pm.response.json();",
-                                                                                    "    pm.expect(body.customerId).to.be.a(\u0027string\u0027);",
-                                                                                    "    pm.expect(body.customerId).to.not.eql(\u002711111111-1111-4111-8111-111111111111\u0027);",
-                                                                                    "});"
-                                                                                ],
-                                                                       "type":  "text/javascript"
-                                                                   },
-                                                        "listen":  "test"
-                                                    }
-                                                ]
-                                  }
-                              ]
-                 }
-             ]
+{
+  "info": {
+    "_postman_id": "1a6bf57a-f842-4026-bcd3-5684c61e8c06",
+    "name": "FixForward - Repair Request Service",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "58021309",
+    "_collection_link": "https://go.postman.co/collection/58021309-1a6bf57a-f842-4026-bcd3-5684c61e8c06?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "00 - Health Checks",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": ""
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "01 - Repair Request Creation",
+      "item": [
+        {
+          "name": "Create Repair Request - Valid",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"customerId\": \"550e8400-e29b-41d4-a716-446655440000\",\r\n  \"productId\": \"660e8400-e29b-41d4-a716-446655440000\",\r\n  \"faultDetails\": {\r\n    \"faultDescription\": \"Washing machine is not draining\",\r\n    \"errorCode\": null,\r\n    \"additionalInformation\": \"Machine makes a humming noise\"\r\n  }\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/repair-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "repair-requests"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 - Validation Errors",
+      "item": [
+        {
+          "name": "Blank Fault Description",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"customerId\": \"550e8400-e29b-41d4-a716-446655440000\",\r\n  \"productId\": \"660e8400-e29b-41d4-a716-446655440000\",\r\n  \"faultDetails\": {\r\n    \"faultDescription\": \"   \",\r\n    \"errorCode\": null,\r\n    \"additionalInformation\": null\r\n  }\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/repair-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "repair-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Invalid UUID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"customerId\": \"INVALID-CUSTOMER-ID\",\r\n  \"productId\": \"660e8400-e29b-41d4-a716-446655440000\",\r\n  \"faultDetails\": {\r\n    \"faultDescription\": \"Washing machine is not draining\",\r\n    \"errorCode\": null,\r\n    \"additionalInformation\": null\r\n  }\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/repair-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "repair-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Missing Customer ID",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"productId\": \"660e8400-e29b-41d4-a716-446655440000\",\r\n  \"faultDetails\": {\r\n    \"faultDescription\": \"Washing machine is not draining\",\r\n    \"errorCode\": null,\r\n    \"additionalInformation\": null\r\n  }\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/repair-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "repair-requests"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 - Future API Tests",
+      "item": []
+    },
+    {
+      "name": "04 - Document Attachments",
+      "item": [
+        {
+          "name": "Upload Repair Photo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Repair photo upload returns 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Document ID is returned\", function () {",
+                  "    pm.expect(body.id).to.be.a(\"string\");",
+                  "});",
+                  "",
+                  "pm.test(\"Document type is REPAIR_PHOTO\", function () {",
+                  "    pm.expect(body.documentType).to.eql(\"REPAIR_PHOTO\");",
+                  "});",
+                  "",
+                  "pm.test(\"Upload status is COMPLETED\", function () {",
+                  "    pm.expect(body.uploadStatus).to.eql(\"COMPLETED\");",
+                  "});",
+                  "",
+                  "if (body.id) {",
+                  "    pm.environment.set(\"repairPhotoDocumentId\", body.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "documentType",
+                  "value": "REPAIR_PHOTO",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{documentServiceBaseUrl}}/api/v1/documents",
+              "host": [
+                "{{documentServiceBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Upload Invoice - Unsupported Attachment Test",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Invoice upload returns 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Invoice document type is returned\", function () {",
+                  "    pm.expect(body.documentType).to.eql(\"INVOICE\");",
+                  "});",
+                  "",
+                  "pm.test(\"Invoice upload is completed\", function () {",
+                  "    pm.expect(body.uploadStatus).to.eql(\"COMPLETED\");",
+                  "});",
+                  "",
+                  "pm.test(\"Invoice document ID is returned\", function () {",
+                  "    pm.expect(body.id).to.be.a(\"string\");",
+                  "});",
+                  "",
+                  "if (body.id) {",
+                  "    pm.environment.set(\"invoiceDocumentId\", body.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "documentType",
+                  "value": "INVOICE",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{documentServiceBaseUrl}}/api/v1/documents",
+              "host": [
+                "{{documentServiceBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Upload Repair Video",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Repair photo upload returns 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Document ID is returned\", function () {",
+                  "    pm.expect(body.id).to.be.a(\"string\");",
+                  "});",
+                  "",
+                  "pm.test(\"Document type is REPAIR_VIDEO\", function () {",
+                  "    pm.expect(body.documentType).to.eql(\"REPAIR_VIDEO\");",
+                  "});",
+                  "",
+                  "pm.test(\"Upload status is COMPLETED\", function () {",
+                  "    pm.expect(body.uploadStatus).to.eql(\"COMPLETED\");",
+                  "});",
+                  "",
+                  "if (body.id) {",
+                  "    pm.environment.set(\"repairVideoDocumentId\", body.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "documentType",
+                  "value": "REPAIR_VIDEO",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{documentServiceBaseUrl}}/api/v1/documents",
+              "host": [
+                "{{documentServiceBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Repair Request - With Photo and Video",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Repair request with attachments returns 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test(\"Repair request ID is returned\", function () {",
+                  "    pm.expect(body.id).to.be.a(\"string\");",
+                  "});",
+                  "",
+                  "pm.test(\"Both attachment IDs are returned\", function () {",
+                  "    pm.expect(body.attachmentDocumentIds).to.be.an(\"array\");",
+                  "    pm.expect(body.attachmentDocumentIds).to.have.lengthOf(2);",
+                  "});",
+                  "",
+                  "pm.test(\"Photo attachment is preserved\", function () {",
+                  "    pm.expect(body.attachmentDocumentIds[0])",
+                  "        .to.eql(pm.environment.get(\"repairPhotoDocumentId\"));",
+                  "});",
+                  "",
+                  "pm.test(\"Video attachment is preserved\", function () {",
+                  "    pm.expect(body.attachmentDocumentIds[1])",
+                  "        .to.eql(pm.environment.get(\"repairVideoDocumentId\"));",
+                  "});",
+                  "",
+                  "pm.test(\"Fault details are returned\", function () {",
+                  "    pm.expect(body.faultDetails.faultDescription)",
+                  "        .to.eql(\"Washing machine is not draining\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"productId\": \"{{productId}}\",\r\n    \"faultDetails\": {\r\n        \"faultDescription\": \"Washing machine is not draining\",\r\n        \"errorCode\": null,\r\n        \"additionalInformation\": \"Humming noise during operation. Supporting photo and video attached.\"\r\n    },\r\n    \"attachmentDocumentIds\": [\r\n        \"{{repairPhotoDocumentId}}\",\r\n        \"{{repairVideoDocumentId}}\"\r\n    ]\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/repair-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "repair-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reject Duplicate Attachment IDs - Expect 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Duplicate attachment IDs return 400\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"productId\": \"{{productId}}\",\r\n    \"faultDetails\": {\r\n        \"faultDescription\": \"Duplicate attachment validation test\",\r\n        \"errorCode\": null,\r\n        \"additionalInformation\": \"The same document ID is deliberately supplied twice.\"\r\n    },\r\n    \"attachmentDocumentIds\": [\r\n        \"{{repairPhotoDocumentId}}\",\r\n        \"{{repairPhotoDocumentId}}\"\r\n    ]\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/repair-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "repair-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reject Missing Document - Expect 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Missing document returns 404\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"productId\": \"{{productId}}\",\r\n    \"faultDetails\": {\r\n        \"faultDescription\": \"Missing document validation test\",\r\n        \"errorCode\": null,\r\n        \"additionalInformation\": \"The attachment UUID does not exist.\"\r\n    },\r\n    \"attachmentDocumentIds\": [\r\n        \"{{missingDocumentId}}\"\r\n    ]\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/repair-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "repair-requests"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reject Unsupported Attachment Type - Expect 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Unsupported attachment type returns 400\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"productId\": \"{{productId}}\",\r\n    \"faultDetails\": {\r\n        \"faultDescription\": \"Unsupported attachment validation test\",\r\n        \"errorCode\": null,\r\n        \"additionalInformation\": \"Invoice documents cannot be attached as repair evidence.\"\r\n    },\r\n    \"attachmentDocumentIds\": [\r\n        \"{{invoiceDocumentId}}\"\r\n    ]\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/repair-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "repair-requests"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
 }

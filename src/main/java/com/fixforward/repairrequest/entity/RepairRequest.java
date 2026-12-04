@@ -1,27 +1,41 @@
 package com.fixforward.repairrequest.entity;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 @Entity
 @Table(
     name = "repair_requests",
     indexes = {
-        @Index(name = "idx_repair_requests_customer_id", columnList = "customer_id"),
-        @Index(name = "idx_repair_requests_product_id", columnList = "product_id")
+        @Index(
+                name = "idx_repair_requests_customer_id",
+                columnList = "customer_id"
+        ),
+        @Index(
+                name = "idx_repair_requests_product_id",
+                columnList = "product_id"
+        )
     }
 )
 public class RepairRequest {
@@ -44,6 +58,30 @@ public class RepairRequest {
     )
     private FaultDetails faultDetails;
 
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(
+        name = "repair_request_attachments",
+        joinColumns = @JoinColumn(
+            name = "repair_request_id",
+            nullable = false,
+            foreignKey = @ForeignKey(
+                name = "fk_repair_request_attachments_repair_request"
+            )
+        ),
+        uniqueConstraints = {
+            @UniqueConstraint(
+                name = "uk_repair_request_attachment_document",
+                columnNames = {
+                    "repair_request_id",
+                    "document_id"
+                }
+            )
+        }
+    )
+    @Column(name = "document_id", nullable = false)
+    @OrderColumn(name = "attachment_order")
+    private List<UUID> attachmentDocumentIds = new ArrayList<>();
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -60,6 +98,7 @@ public class RepairRequest {
 
     @PrePersist
     protected void onCreate() {
+
         LocalDateTime now = LocalDateTime.now();
 
         if (createdAt == null) {
@@ -91,10 +130,25 @@ public class RepairRequest {
     }
 
     public void setFaultDetails(FaultDetails faultDetails) {
+
         this.faultDetails = faultDetails;
 
         if (faultDetails != null) {
             faultDetails.attachTo(this);
+        }
+    }
+
+    public List<UUID> getAttachmentDocumentIds() {
+        return attachmentDocumentIds;
+    }
+
+    public void setAttachmentDocumentIds(
+            List<UUID> attachmentDocumentIds) {
+
+        this.attachmentDocumentIds.clear();
+
+        if (attachmentDocumentIds != null) {
+            this.attachmentDocumentIds.addAll(attachmentDocumentIds);
         }
     }
 

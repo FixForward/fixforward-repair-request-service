@@ -1,4 +1,3 @@
-
 package com.fixforward.repairrequest.service;
 
 import java.util.UUID;
@@ -19,6 +18,7 @@ public class RepairRequestService {
 
     public RepairRequestService(
             RepairRequestRepository repairRequestRepository) {
+
         this.repairRequestRepository = repairRequestRepository;
     }
 
@@ -39,6 +39,10 @@ public class RepairRequestService {
         );
 
         repairRequest.setFaultDetails(faultDetails);
+
+        repairRequest.setAttachmentDocumentIds(
+                request.getAttachmentDocumentIds()
+        );
 
         RepairRequest savedRequest =
                 repairRequestRepository.saveAndFlush(repairRequest);

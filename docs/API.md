@@ -227,7 +227,7 @@ The same configured Base64-encoded `JWT_SECRET` is used for HS256 verification b
 - Product ownership is verified through the Product Service API.
 - Product identifiers remain external UUID references.
 - No cross-service database access or cross-service foreign keys are introduced.
-- Document attachments are not included yet.
+- Optional repair-photo and repair-video attachments are supported through Document Service.
 - RabbitMQ publishing and mandatory AI assessment are not included yet.
 
 ## 7. Technology
@@ -244,3 +244,4 @@ The same configured Base64-encoded `JWT_SECRET` is used for HS256 verification b
 - Flyway
 - Bean Validation
 - PostgreSQL Testcontainers
+
