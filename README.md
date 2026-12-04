@@ -23,10 +23,11 @@ The Repair Request Service currently includes:
 - Persistence of external document UUID references without storing file binaries.
 - Prevention of repair request persistence when Product Service or Document Service verification fails.
 - Persisted request lifecycle statuses with enforced transition rules.
+- RabbitMQ connection and reliable publisher configuration, with JSON message conversion.
 
 The Repair Request Service owns its database. Product, customer, and document identifiers remain external UUID references. The service does not access another service's database or introduce cross-service foreign keys.
 
-RabbitMQ event publishing and mandatory AI assessment processing remain in their assigned future tasks.
+The RabbitMQ connection and publisher are configured. Publishing the specific repair request event and finalizing shared exchanges, queues, and payload contracts remain in their assigned tasks.
 
 ## Service responsibilities
 
@@ -97,7 +98,18 @@ Hibernate validates the schema. Flyway remains the schema owner.
 - Product Service running and reachable for repair request creation.
 - Document Service running and reachable when attachments are submitted.
 - A shared Base64-encoded JWT secret configured consistently across participating services.
+- A reachable RabbitMQ broker for local event publishing.
 - Network access for the first Maven Wrapper run.
+
+## RabbitMQ configuration
+
+The service reads RabbitMQ host, port, username, and password from `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, and `RABBITMQ_PASSWORD`. The tracked `.env.example` uses the local RabbitMQ defaults. For local development, start a broker with Docker:
+
+```powershell
+docker run --rm --detach --name fixforward-rabbitmq -p 5672:5672 rabbitmq:4-management
+```
+
+The publisher uses correlated broker confirms, returned-message handling, mandatory routing, and JSON conversion. Event exchange, queue, routing-key, and payload definitions are introduced with the shared event contract and the event publication task.
 
 ## Local configuration
 
