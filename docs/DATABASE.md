@@ -18,8 +18,10 @@ A PostgreSQL server may be shared locally, but every FixForward service must use
 Connect to the local PostgreSQL server using an administrative account. For example:
 
 ```powershell
-psql -h localhost -p 5432 -U <postgres_admin_user> -d postgres
+psql -h localhost -p 5432 -U postgres -d postgres
 ```
+
+Replace `postgres` with your local PostgreSQL administrator account if it uses a different name.
 
 Run the following SQL once. Replace the password placeholder with a local-only value:
 
