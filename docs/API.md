@@ -1,9 +1,10 @@
-
-# Repair Request Service API
+﻿# Repair Request Service API
 
 ## 1. Create Repair Request
 
 Creates a repair request and its associated fault details for the authenticated customer.
+
+Before persistence, the service verifies that the authenticated customer owns or can access the referenced product through Product Service.
 
 ### Endpoint
 
@@ -57,7 +58,67 @@ The customer identity must never be supplied or controlled by the request body.
 
 `customerId` is not accepted as an input field. It is derived from the authenticated JWT.
 
-### Successful Response
+## 2. Product Ownership Verification
+
+The Repair Request Service must not trust a product UUID merely because it was supplied in the request body.
+
+Before saving a repair request, it calls the Product Service endpoint:
+
+```http
+GET /api/products/{productId}
+Authorization: Bearer <original-access-token>
+```
+
+### Product Service contract
+
+| Property | Contract |
+|---|---|
+| Method | GET |
+| Endpoint | `/api/products/{productId}` |
+| Authentication | JWT Bearer token |
+| Token propagation | Original caller token forwarded unchanged |
+| Successful response | HTTP 200 with Product response containing `id` |
+| Missing or non-owned product | HTTP 404 |
+
+Product Service independently validates the JWT and obtains the authenticated customer UUID from its `userId` claim.
+
+Product Service checks the product using the authenticated customer identity and requested product UUID. It returns the product only when it is accessible to that customer.
+
+A missing product and a product owned by another customer are represented by the same not-found response. The Repair Request Service does not disclose whether another customer's product exists.
+
+### Persistence ordering
+
+The service follows this sequence:
+
+1. Authenticate the caller and require the CUSTOMER role.
+2. Extract the customer UUID from the verified JWT.
+3. Validate the repair request body.
+4. Call Product Service with the requested product UUID.
+5. Forward the original Bearer token unchanged.
+6. Confirm that Product Service returned the requested product ID.
+7. Persist the repair request and associated fault details.
+
+If ownership verification fails, the repair request is not persisted.
+
+The Product Service HTTP call is completed before the persistence service starts its database transaction.
+
+### Product Service configuration
+
+The Product Service base URL is configured using:
+
+```properties
+PRODUCT_SERVICE_BASE_URL=http://localhost:8082
+```
+
+The application property is:
+
+```properties
+fixforward.product-service.base-url=${PRODUCT_SERVICE_BASE_URL:http://localhost:8082}
+```
+
+The Product Service and Repair Request Service must use the agreed shared Base64-encoded HS256 JWT secret so that the original token can be independently verified by both services.
+
+## 3. Successful Response
 
 HTTP `201 Created`
 
@@ -79,7 +140,9 @@ HTTP `201 Created`
 
 The response's `customerId` represents the authenticated customer, not a client-supplied value.
 
-## 2. Error Responses
+The response is returned only after Product Service confirms that the product is accessible to the authenticated customer and the repair request has been persisted.
+
+## 4. Error Responses
 
 ### 400 Bad Request
 
@@ -113,7 +176,23 @@ Returned when:
 
 Returned when the authenticated identity does not have the required CUSTOMER role.
 
-## 3. Authentication and Identity Contract
+### 404 Not Found
+
+Returned when Product Service reports that the requested product is not found or is not accessible to the authenticated customer.
+
+The response intentionally does not disclose whether a product belongs to another customer.
+
+### 502 Bad Gateway
+
+Returned when Product Service rejects the downstream request with an unexpected client error, or returns an invalid or unexpected response.
+
+### 503 Service Unavailable
+
+Returned when Product Service is unavailable, returns a server error, or cannot be reached within the configured connection/read timeout.
+
+A failed downstream ownership check never creates a repair request.
+
+## 5. Authentication and Identity Contract
 
 The Identity Service issues JWTs containing:
 
@@ -133,23 +212,25 @@ The agreed authentication propagation flow is:
 2. API Gateway validates the JWT and forwards the original Bearer token.
 3. Repair Request Service independently verifies the JWT signature and expiration.
 4. Repair Request Service checks the CUSTOMER role.
-5. The controller extracts the verified `userId`.
-6. The service persists that UUID as `repair_requests.customer_id`.
+5. Repair Request Service extracts the verified `userId`.
+6. Repair Request Service forwards the same Bearer token to Product Service.
+7. Product Service independently verifies the token and checks product ownership using `userId`.
+8. Repair Request Service persists the repair request only after successful ownership verification.
 
-The same configured Base64-encoded `JWT_SECRET` is used for HS256 verification by the participating services under the agreed J2.9 contract.
+The same configured Base64-encoded `JWT_SECRET` is used for HS256 verification by participating services under the agreed J2.9 contract.
 
-## 4. Current Implementation Boundaries
+## 6. Current Implementation Boundaries
 
 - Repair Request Service owns its database and persistence.
 - RepairRequest and FaultDetails are persisted transactionally.
 - Customer identity is derived from authenticated JWT claims.
+- Product ownership is verified through the Product Service API.
 - Product identifiers remain external UUID references.
-- Product ownership verification belongs to a subsequent task.
+- No cross-service database access or cross-service foreign keys are introduced.
 - Document attachments are not included yet.
 - RabbitMQ publishing and mandatory AI assessment are not included yet.
-- No cross-service database access or cross-service foreign keys are introduced.
 
-## 5. Technology
+## 7. Technology
 
 - Java 21
 - Spring Boot 4.2.0
@@ -157,6 +238,7 @@ The same configured Base64-encoded `JWT_SECRET` is used for HS256 verification b
 - Spring Security
 - OAuth2 Resource Server
 - JWT / HS256
+- Spring RestClient
 - Spring Data JPA
 - PostgreSQL
 - Flyway
