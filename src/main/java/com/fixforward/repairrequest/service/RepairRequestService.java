@@ -1,6 +1,7 @@
 package com.fixforward.repairrequest.service;
 
 import java.util.UUID;
+import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -51,6 +52,28 @@ public class RepairRequestService {
                 repairRequestRepository.saveAndFlush(repairRequest);
 
         return RepairRequestResponse.from(savedRequest);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RepairRequestResponse> getCustomerRepairRequests(UUID customerId) {
+        return repairRequestRepository
+                .findAllByCustomerIdOrderByCreatedAtDesc(customerId)
+                .stream()
+                .map(RepairRequestResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public RepairRequestResponse getCustomerRepairRequest(
+            UUID customerId,
+            UUID repairRequestId) {
+        RepairRequest repairRequest = repairRequestRepository
+                .findByIdAndCustomerId(repairRequestId, customerId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Repair request not found"
+                ));
+        return RepairRequestResponse.from(repairRequest);
     }
 
     @Transactional

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
@@ -35,9 +36,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.fixforward.repairrequest.client.DocumentServiceClient;
 import com.fixforward.repairrequest.client.ProductServiceClient;
+import com.fixforward.repairrequest.event.RepairRequestEventPublisher;
 
 @Testcontainers
-@SpringBootTest
+@SpringBootTest(properties = "spring.rabbitmq.listener.simple.auto-startup=false")
 @AutoConfigureMockMvc
 class RepairRequestAttachmentIntegrationTest {
 
@@ -62,6 +64,9 @@ class RepairRequestAttachmentIntegrationTest {
 
     @MockitoBean
     private DocumentServiceClient documentServiceClient;
+
+    @MockitoBean
+    private RepairRequestEventPublisher eventPublisher;
 
     @DynamicPropertySource
     static void configurePostgreSql(DynamicPropertyRegistry registry) {
@@ -348,5 +353,80 @@ class RepairRequestAttachmentIntegrationTest {
 
         assertThat(requestsAfter).isEqualTo(requestsBefore);
         assertThat(attachmentsAfter).isEqualTo(attachmentsBefore);
+    }
+
+    @Test
+    void historyEndpointsReturnOnlyRequestsOwnedByAuthenticatedCustomer()
+            throws Exception {
+        UUID customerId = UUID.randomUUID();
+        UUID anotherCustomerId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        String requestBody = """
+                {
+                    "productId": "%s",
+                    "faultDetails": {
+                        "faultDescription": "Dishwasher does not drain",
+                        "errorCode": null,
+                        "additionalInformation": "History API test"
+                    }
+                }
+                """.formatted(productId);
+
+        MvcResult created = mockMvc.perform(
+                post("/api/v1/repair-requests")
+                        .with(jwt()
+                                .jwt(token -> token.claim(
+                                        "userId", customerId.toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        UUID requestId = UUID.fromString(objectMapper.readTree(
+                created.getResponse().getContentAsString()).path("id").asString());
+
+        MvcResult history = mockMvc.perform(
+                get("/api/v1/repair-requests")
+                        .with(jwt()
+                                .jwt(token -> token.claim(
+                                        "userId", customerId.toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode historyBody = objectMapper.readTree(
+                history.getResponse().getContentAsString());
+        assertThat(historyBody.isArray()).isTrue();
+        List<String> historyIds = new java.util.ArrayList<>();
+        historyBody.forEach(item -> historyIds.add(item.path("id").asString()));
+        assertThat(historyIds).contains(requestId.toString());
+
+        mockMvc.perform(
+                get("/api/v1/repair-requests/{id}", requestId)
+                        .with(jwt()
+                                .jwt(token -> token.claim(
+                                        "userId", customerId.toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(
+                get("/api/v1/repair-requests/{id}", requestId)
+                        .with(jwt()
+                                .jwt(token -> token.claim(
+                                        "userId", anotherCustomerId.toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void historyEndpointsRequireCustomerRole() throws Exception {
+        mockMvc.perform(
+                get("/api/v1/repair-requests")
+                        .with(jwt()
+                                .jwt(token -> token.claim(
+                                        "userId", UUID.randomUUID().toString()))
+                                .authorities(new SimpleGrantedAuthority("ROLE_PROVIDER"))))
+                .andExpect(status().isForbidden());
     }
 }

@@ -36,6 +36,11 @@ The environment variables are:
 | `repairVideoDocumentId` | ID returned by the repair video upload |
 | `missingDocumentId` | Test UUID for missing-document rejection |
 | `invoiceDocumentId` | ID returned by the invoice upload |
+| `repairRequestId` | Saved by a successful create request; used by history checks |
+| `otherCustomerAccessToken` | Optional token for another customer, used for the ownership check |
+| `rabbitManagementBaseUrl` | Local RabbitMQ management URL, normally `http://localhost:15673` |
+| `rabbitUsername` | Local RabbitMQ username for the event simulation |
+| `rabbitPassword` | Local RabbitMQ password for the event simulation |
 
 Change the service URLs if your local ports differ.
 
@@ -122,21 +127,55 @@ The automated test suite additionally covers cross-customer documents, invalid m
 
 Tests the public Actuator health endpoint.
 
-### 01 - Product Ownership Verification
+### 01 - Repair Request Creation
 
-Tests successful and rejected product ownership verification.
+Creates a request with a valid customer token. The test verifies that the customer identity returned by the service comes from the token even when a different `customerId` is included in the body.
 
 ### 02 - Validation Errors
 
 Tests request validation, including blank fault descriptions.
 
-### 03 - Authentication and Authorization
+### 03 - Future API Tests
 
-Tests missing tokens, invalid tokens, non-customer roles, and customer identity spoofing.
+Reserved for later API checks.
 
 ### 04 - Document Attachments
 
 Tests document upload, repair request attachment references, duplicate IDs, missing documents, and unsupported document types.
+
+### 05 - Customer Repair Request History
+
+Tests customer history, request detail, and isolation from another customer's request.
+
+### 06 - Local AI Assessment Event Check
+
+Publishes a successful assessment event through the local RabbitMQ management API and checks that the request becomes ready for matching.
+
+## Full request and assessment walkthrough
+
+1. Start Identity, Product, and Document Service for local development. The repair service `compose.yaml` starts PostgreSQL, RabbitMQ, and Repair Request Service; the other application services remain separate.
+2. Log in as a test customer. Put the JWT in `accessToken` and a product owned by that customer in `productId`.
+3. In `00 - Health Checks`, run `Health Check`; expect HTTP 200.
+4. In `01 - Repair Request Creation`, run `Create Repair Request - Valid and Verify Customer Identity`. It sends a deliberately different body `customerId`; the test confirms that saved customer identity still matches the JWT. The request ID is saved into `repairRequestId`.
+5. In `05 - Customer Repair Request History`, run `List My Repair Requests` and then `Get My Repair Request`. Both should return HTTP 200 and include the saved request.
+6. If a second test customer is available, put that customer's token in `otherCustomerAccessToken` and run `Another Customer Cannot Read This Request`. It should return HTTP 404.
+7. For the local assessment path, set `rabbitManagementBaseUrl`, `rabbitUsername`, and `rabbitPassword` to the local broker values. Run `Publish Successful Assessment Event to Local RabbitMQ`, then `Confirm Request Became Ready for Matching`. If RabbitMQ has not processed the event yet, wait briefly and rerun the confirmation request.
+
+The RabbitMQ event simulation is for a local test broker only. It publishes the `repairRequestId` saved by the create request. The service consumes the event asynchronously, so the status change can take a short moment to appear.
+
+## Start the local stack
+
+From PowerShell in the repository root, create `.env` only if it does not already exist, set local-only database and JWT values, and start the stack:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
+docker compose up --build --detach
+docker compose ps
+Invoke-RestMethod http://localhost:8081/actuator/health
+```
+
+Keep real tokens and passwords in the Postman environment or local `.env`; never save them into the collection or commit them.
 
 ## Security notes
 

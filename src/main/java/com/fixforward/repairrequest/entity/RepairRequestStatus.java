@@ -15,11 +15,9 @@ public enum RepairRequestStatus {
 
         return switch (this) {
             case PENDING -> nextStatus == RETRYING
-                    || nextStatus == READY_FOR_MATCHING
                     || nextStatus == FAILED
                     || nextStatus == CANCELLED;
             case RETRYING -> nextStatus == PENDING
-                    || nextStatus == READY_FOR_MATCHING
                     || nextStatus == FAILED
                     || nextStatus == CANCELLED;
             case READY_FOR_MATCHING -> nextStatus == MATCHED

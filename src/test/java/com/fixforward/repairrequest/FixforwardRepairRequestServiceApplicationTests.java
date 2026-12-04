@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -38,6 +39,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -52,13 +54,16 @@ import com.fixforward.repairrequest.client.ProductServiceClient;
 import com.fixforward.repairrequest.entity.FaultDetails;
 import com.fixforward.repairrequest.entity.RepairRequest;
 import com.fixforward.repairrequest.entity.RepairRequestStatus;
+import com.fixforward.repairrequest.event.AIRepairAssessmentCompletedEvent;
 import com.fixforward.repairrequest.exception.InvalidRepairRequestStatusTransitionException;
 import com.fixforward.repairrequest.repository.RepairRequestRepository;
 import com.fixforward.repairrequest.service.RepairRequestService;
+import com.fixforward.repairrequest.service.RepairRequestAssessmentService;
 
 @Testcontainers
 @SpringBootTest
 @AutoConfigureMockMvc
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class FixforwardRepairRequestServiceApplicationTests {
 
     @Container
@@ -89,6 +94,9 @@ class FixforwardRepairRequestServiceApplicationTests {
 
     @Autowired
     private RepairRequestService repairRequestService;
+
+    @Autowired
+    private RepairRequestAssessmentService repairRequestAssessmentService;
 
     @Autowired
     private AmqpAdmin amqpAdmin;
@@ -678,10 +686,23 @@ class FixforwardRepairRequestServiceApplicationTests {
                 RepairRequestStatus.PENDING
         ).status()).isEqualTo(RepairRequestStatus.PENDING);
 
-        assertThat(repairRequestService.updateStatus(
+        assertThatThrownBy(() -> repairRequestService.updateStatus(
                 savedRequest.getId(),
                 RepairRequestStatus.READY_FOR_MATCHING
-        ).status()).isEqualTo(RepairRequestStatus.READY_FOR_MATCHING);
+        )).isInstanceOf(InvalidRepairRequestStatusTransitionException.class);
+
+        repairRequestAssessmentService.markAssessmentCompleted(
+                new AIRepairAssessmentCompletedEvent(
+                        UUID.randomUUID(),
+                        AIRepairAssessmentCompletedEvent.EVENT_TYPE,
+                        AIRepairAssessmentCompletedEvent.SCHEMA_VERSION,
+                        Instant.now(),
+                        savedRequest.getId(),
+                        UUID.randomUUID()
+                ));
+        assertThat(repairRequestRepository.findById(savedRequest.getId())
+                .orElseThrow().getStatus())
+                .isEqualTo(RepairRequestStatus.READY_FOR_MATCHING);
 
         assertThat(repairRequestService.updateStatus(
                 savedRequest.getId(),

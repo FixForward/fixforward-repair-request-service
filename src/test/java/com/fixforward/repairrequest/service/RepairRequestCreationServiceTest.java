@@ -21,6 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
 import com.fixforward.repairrequest.client.DocumentServiceClient;
 import com.fixforward.repairrequest.client.ProductServiceClient;
 import com.fixforward.repairrequest.dto.request.CreateRepairRequestRequest;
+import com.fixforward.repairrequest.dto.response.RepairRequestResponse;
+import com.fixforward.repairrequest.event.RepairRequestEventPublisher;
 
 class RepairRequestCreationServiceTest {
 
@@ -44,6 +46,9 @@ class RepairRequestCreationServiceTest {
     @Mock
     private RepairRequestService repairRequestService;
 
+    @Mock
+    private RepairRequestEventPublisher eventPublisher;
+
     private RepairRequestCreationService creationService;
 
     private AutoCloseable mocks;
@@ -56,15 +61,20 @@ class RepairRequestCreationServiceTest {
         creationService = new RepairRequestCreationService(
                 productServiceClient,
                 documentServiceClient,
-                repairRequestService
+                repairRequestService,
+                eventPublisher
         );
     }
 
     @Test
-    void verifiesProductAndAttachmentsBeforeDelegatingPersistence()
+    void publishesSubmittedEventAfterSuccessfulPersistence()
             throws Exception {
 
         CreateRepairRequestRequest request = validRequestWithAttachments();
+
+        RepairRequestResponse created = org.mockito.Mockito.mock(RepairRequestResponse.class);
+        org.mockito.Mockito.when(repairRequestService.createRepairRequest(customerId, request))
+                .thenReturn(created);
 
         creationService.createRepairRequest(
                 customerId,
@@ -75,7 +85,8 @@ class RepairRequestCreationServiceTest {
         InOrder inOrder = inOrder(
                 productServiceClient,
                 documentServiceClient,
-                repairRequestService
+                repairRequestService,
+                eventPublisher
         );
 
         inOrder.verify(productServiceClient)
@@ -90,6 +101,7 @@ class RepairRequestCreationServiceTest {
 
         inOrder.verify(repairRequestService)
                 .createRepairRequest(customerId, request);
+        inOrder.verify(eventPublisher).publishSubmitted(created);
     }
 
     @Test
@@ -135,6 +147,7 @@ class RepairRequestCreationServiceTest {
 
         verify(repairRequestService, never())
                 .createRepairRequest(customerId, request);
+        verify(eventPublisher, never()).publishSubmitted(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -170,6 +183,7 @@ class RepairRequestCreationServiceTest {
 
         verify(repairRequestService, never())
                 .createRepairRequest(customerId, request);
+        verify(eventPublisher, never()).publishSubmitted(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
