@@ -1,4 +1,7 @@
+
 package com.fixforward.repairrequest.service;
+
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,10 +24,11 @@ public class RepairRequestService {
 
     @Transactional
     public RepairRequestResponse createRepairRequest(
+            UUID customerId,
             CreateRepairRequestRequest request) {
 
         RepairRequest repairRequest = new RepairRequest(
-                request.getCustomerId(),
+                customerId,
                 request.getProductId()
         );
 
