@@ -1,31 +1,46 @@
 package com.fixforward.repairrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
+
+import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import com.fixforward.repairrequest.entity.FaultDetails;
+import com.fixforward.repairrequest.entity.RepairRequest;
 
 @Testcontainers
 @SpringBootTest
 class FixforwardRepairRequestServiceApplicationTests {
 
     @Container
-    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
-            .withDatabaseName("repair_request_test_db")
-            .withUsername("repair_request_test_user")
-            .withPassword("test_only_password");
+    private static final PostgreSQLContainer POSTGRES =
+            new PostgreSQLContainer("postgres:16-alpine")
+                    .withDatabaseName("repair_request_test_db")
+                    .withUsername("repair_request_test_user")
+                    .withPassword("test_only_password");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @DynamicPropertySource
     static void configurePostgreSql(DynamicPropertyRegistry registry) {
@@ -36,17 +51,18 @@ class FixforwardRepairRequestServiceApplicationTests {
 
     @Test
     void contextLoadsAndConnectsToPostgreSql() {
-        Integer result = jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+        Integer result = jdbcTemplate.queryForObject(
+                "SELECT 1", Integer.class);
 
         assertThat(result).isEqualTo(1);
     }
 
     @Test
-    void flywayAppliesBaselineWithoutCreatingBusinessTables() {
-        Integer appliedBaselineCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM flyway_schema_history "
-                        + "WHERE version = '1' AND success = TRUE",
-                Integer.class);
+    void flywayAppliesBothMigrationsAndCreatesExpectedTables() {
+        List<String> versions = jdbcTemplate.queryForList(
+                "SELECT version FROM flyway_schema_history "
+                        + "WHERE success = TRUE ORDER BY installed_rank",
+                String.class);
 
         List<String> applicationTables = jdbcTemplate.queryForList(
                 "SELECT table_name FROM information_schema.tables "
@@ -56,7 +72,201 @@ class FixforwardRepairRequestServiceApplicationTests {
                         + "ORDER BY table_name",
                 String.class);
 
-        assertThat(appliedBaselineCount).isEqualTo(1);
-        assertThat(applicationTables).isEmpty();
+        assertThat(versions).containsExactly("1", "2");
+
+        assertThat(applicationTables)
+                .containsExactly("fault_details", "repair_requests");
+
+        Integer externalForeignKeyCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pg_constraint c "
+                        + "JOIN pg_class t ON t.oid = c.conrelid "
+                        + "WHERE t.relname = 'repair_requests' "
+                        + "AND c.contype = 'f'",
+                Integer.class);
+
+        assertThat(externalForeignKeyCount).isZero();
+    }
+
+    @Test
+    @Transactional
+    void persistsRepairRequestAndAssociatedFaultDetails() {
+        UUID customerId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+
+        RepairRequest request =
+                new RepairRequest(customerId, productId);
+
+        FaultDetails fault = new FaultDetails(
+                "Washing machine fills with water but does not drain",
+                null,
+                null
+        );
+
+        request.setFaultDetails(fault);
+
+        entityManager.persist(request);
+        entityManager.flush();
+
+        assertThat(request.getId()).isNotNull();
+        assertThat(fault.getId()).isNotNull();
+
+        assertThat(request.getCreatedAt()).isNotNull();
+        assertThat(request.getUpdatedAt()).isNotNull();
+        assertThat(fault.getCreatedAt()).isNotNull();
+        assertThat(fault.getUpdatedAt()).isNotNull();
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT customer_id FROM repair_requests WHERE id = ?",
+                UUID.class,
+                request.getId()
+        )).isEqualTo(customerId);
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT product_id FROM repair_requests WHERE id = ?",
+                UUID.class,
+                request.getId()
+        )).isEqualTo(productId);
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM fault_details "
+                        + "WHERE repair_request_id = ?",
+                Integer.class,
+                request.getId()
+        )).isEqualTo(1);
+    }
+
+    @Test
+    @Transactional
+    void databaseRejectsDuplicateFaultDetailsForSameRequest() {
+        RepairRequest request = new RepairRequest(
+                UUID.randomUUID(),
+                UUID.randomUUID()
+        );
+
+        request.setFaultDetails(new FaultDetails(
+                "Original fault description",
+                null,
+                null
+        ));
+
+        entityManager.persist(request);
+        entityManager.flush();
+
+        LocalDateTime now = LocalDateTime.now();
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO fault_details "
+                        + "(id, repair_request_id, fault_description, "
+                        + "created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID(),
+                request.getId(),
+                "Duplicate fault details",
+                Timestamp.valueOf(now),
+                Timestamp.valueOf(now)
+        )).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @Transactional
+    void databaseRejectsBlankFaultDescription() {
+        RepairRequest request = new RepairRequest(
+                UUID.randomUUID(),
+                UUID.randomUUID()
+        );
+
+        entityManager.persist(request);
+        entityManager.flush();
+
+        LocalDateTime now = LocalDateTime.now();
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO fault_details "
+                        + "(id, repair_request_id, fault_description, "
+                        + "created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID(),
+                request.getId(),
+                "   ",
+                Timestamp.valueOf(now),
+                Timestamp.valueOf(now)
+        )).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @Transactional
+    void databaseRejectsMissingCustomerId() {
+        LocalDateTime now = LocalDateTime.now();
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO repair_requests "
+                        + "(id, customer_id, product_id, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID(),
+                null,
+                UUID.randomUUID(),
+                Timestamp.valueOf(now),
+                Timestamp.valueOf(now)
+        )).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @Transactional
+    void databaseRejectsMissingProductId() {
+        LocalDateTime now = LocalDateTime.now();
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO repair_requests "
+                        + "(id, customer_id, product_id, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                null,
+                Timestamp.valueOf(now),
+                Timestamp.valueOf(now)
+        )).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @Transactional
+    void faultDetailsUpdateTimestampChangesWhenEntityIsUpdated() {
+        RepairRequest request = new RepairRequest(
+                UUID.randomUUID(),
+                UUID.randomUUID()
+        );
+
+        FaultDetails fault = new FaultDetails(
+                "Initial fault description",
+                null,
+                null
+        );
+
+        request.setFaultDetails(fault);
+
+        entityManager.persist(request);
+        entityManager.flush();
+
+        LocalDateTime baseline =
+                LocalDateTime.of(2000, 1, 1, 0, 0);
+
+        jdbcTemplate.update(
+                "UPDATE fault_details SET updated_at = ? WHERE id = ?",
+                Timestamp.valueOf(baseline),
+                fault.getId()
+        );
+
+        entityManager.clear();
+
+        FaultDetails reloaded =
+                entityManager.find(FaultDetails.class, fault.getId());
+
+        reloaded.setFaultDescription("Updated fault description");
+
+        entityManager.flush();
+
+        assertThat(reloaded.getUpdatedAt()).isAfter(baseline);
+
+        assertThat(reloaded.getFaultDescription())
+                .isEqualTo("Updated fault description");
     }
 }
