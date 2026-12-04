@@ -79,3 +79,8 @@ Flyway loads versioned SQL migrations from `src/main/resources/db/migration`. Hi
 ## Contribution workflow
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the repository branch, commit, and pull-request rules.
+
+## API Documentation
+
+See [API Documentation](docs/API.md) for the repair request creation
+endpoint, request/response formats and validation error responses.

@@ -1,22 +1,32 @@
+
 package com.fixforward.repairrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
 import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -27,6 +37,7 @@ import com.fixforward.repairrequest.entity.RepairRequest;
 
 @Testcontainers
 @SpringBootTest
+@AutoConfigureMockMvc
 class FixforwardRepairRequestServiceApplicationTests {
 
     @Container
@@ -41,6 +52,12 @@ class FixforwardRepairRequestServiceApplicationTests {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @DynamicPropertySource
     static void configurePostgreSql(DynamicPropertyRegistry registry) {
@@ -268,5 +285,89 @@ class FixforwardRepairRequestServiceApplicationTests {
 
         assertThat(reloaded.getFaultDescription())
                 .isEqualTo("Updated fault description");
+    }
+
+    @Test
+    void createsRepairRequestThroughHttpEndpoint() throws Exception {
+
+        UUID customerId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+
+        String requestBody = """
+                {
+                    "customerId": "%s",
+                    "productId": "%s",
+                    "faultDetails": {
+                        "faultDescription": "Washing machine is not draining",
+                        "errorCode": null,
+                        "additionalInformation": "Humming noise"
+                    }
+                }
+                """.formatted(customerId, productId);
+
+        MvcResult result = mockMvc.perform(post("/api/v1/repair-requests")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        JsonNode response = objectMapper.readTree(
+                result.getResponse().getContentAsString());
+
+        assertThat(response.path("id").asString()).isNotBlank();
+        assertThat(response.path("customerId").asString())
+                .isEqualTo(customerId.toString());
+        assertThat(response.path("productId").asString())
+                .isEqualTo(productId.toString());
+
+        assertThat(response.path("faultDetails").path("id").asString())
+                .isNotBlank();
+
+        assertThat(response.path("faultDetails")
+                .path("faultDescription").asString())
+                .isEqualTo("Washing machine is not draining");
+
+        assertThat(response.path("createdAt").asString()).isNotBlank();
+        assertThat(response.path("updatedAt").asString()).isNotBlank();
+    }
+
+    @Test
+    void rejectsRepairRequestWithBlankFaultDescription() throws Exception {
+
+        Integer recordsBefore = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM repair_requests",
+                Integer.class);
+
+        String requestBody = """
+                {
+                    "customerId": "%s",
+                    "productId": "%s",
+                    "faultDetails": {
+                        "faultDescription": "   ",
+                        "errorCode": null,
+                        "additionalInformation": null
+                    }
+                }
+                """.formatted(UUID.randomUUID(), UUID.randomUUID());
+
+        MvcResult result = mockMvc.perform(post("/api/v1/repair-requests")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody))
+                .andExpect(status().isBadRequest())
+                .andReturn();
+
+        JsonNode response = objectMapper.readTree(
+                result.getResponse().getContentAsString());
+
+        assertThat(response.path("message").asString())
+                .isEqualTo("Request validation failed");
+
+        assertThat(response.path("fieldErrors").size()).isPositive();
+
+        Integer recordsAfter = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM repair_requests",
+                Integer.class);
+
+        assertThat(recordsAfter).isEqualTo(recordsBefore);
     }
 }
