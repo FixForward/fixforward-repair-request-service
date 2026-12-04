@@ -15,6 +15,8 @@ The Repair Request Service currently includes:
 - JWT authentication using HS256.
 - Customer identity derivation from the verified JWT `userId` claim.
 - Customer-role authorization for repair request creation.
+- Customer-scoped repair request history and detail APIs, ordered newest first.
+- Prevention of matching until the successful AI assessment completion event marks a request `READY_FOR_MATCHING`.
 - Product ownership verification through the Product Service API.
 - Original Bearer token propagation to Product Service.
 - Document metadata verification through the Document Service API.
@@ -23,11 +25,15 @@ The Repair Request Service currently includes:
 - Persistence of external document UUID references without storing file binaries.
 - Prevention of repair request persistence when Product Service or Document Service verification fails.
 - Persisted request lifecycle statuses with enforced transition rules.
-- RabbitMQ connection and reliable publisher configuration, with JSON message conversion.
+- Customer-scoped history list and detail APIs, with ownership checked against the verified JWT.
+- A successful AI assessment is required before a repair request can become matchable.
+- RabbitMQ connection settings, a durable topic exchange, JSON message conversion, and `RepairRequestSubmitted` v1 publishing after request persistence.
+- A durable consumer queue for `AIRepairAssessmentCompleted` v1. Successful completion advances pending requests to `READY_FOR_MATCHING`.
+- A durable consumer queue for `AIRepairAssessmentFailed` v1. Retryable failures move pending requests to `RETRYING`; exhausted/non-retryable failures move them to `FAILED`.
 
 The Repair Request Service owns its database. Product, customer, and document identifiers remain external UUID references. The service does not access another service's database or introduce cross-service foreign keys.
 
-The RabbitMQ connection and publisher are configured. Publishing the specific repair request event and finalizing shared exchanges, queues, and payload contracts remain in their assigned tasks.
+The service declares the durable `fixforward.events` topic exchange, publishes `RepairRequestSubmitted` with routing key `repair-request.submitted.v1`, and consumes the AI assessment completion and failure events from its own durable queues. See [Event Contract](docs/EVENTS.md) for the event names, routes, payloads, and status behavior. AI Service must publish both events using that contract and owns its retry/backoff policy.
 
 ## Service responsibilities
 
@@ -72,11 +78,41 @@ The attachment list is optional. Existing repair request creation without attach
 
 See [API Documentation](docs/API.md) for request and response examples, validation rules, and downstream error handling.
 
+## Tests and local API walkthrough
+
+Run the unit and integration test suite from the repository root:
+
+```powershell
+.\mvnw.cmd --batch-mode verify
+```
+
+Integration tests use Testcontainers and therefore need Docker Desktop running. Import the collection and environment from `postman/` into Postman, select `FixForward - Local`, and set the test customer's `accessToken` and owned `productId`. See `postman/README.md` for the click-by-click request order and the optional local RabbitMQ assessment-event simulation.
+
+For a plain-language explanation of how the implementation works and how to run the local workflow, see [Implementation Walkthrough](docs/IMPLEMENTATION_WALKTHROUGH.md).
+
+## Docker and GitHub Actions
+
+The service includes a multi-stage `Dockerfile`, a local `compose.yaml`, and a GitHub Actions workflow at `.github/workflows/ci.yml`. The compose stack starts this service with its own PostgreSQL database and RabbitMQ. Product Service and Document Service remain separate dependencies and must be running on the host for request-creation checks.
+
+If you do not already have a `.env`, copy `.env.example` and set a local database password and a Base64-encoded JWT secret of at least 32 bytes. Then start the stack:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
+docker compose up --build --detach
+docker compose ps
+Invoke-RestMethod http://localhost:8081/actuator/health
+```
+
+The Postman environment uses `http://localhost:8081` for this compose setup and the RabbitMQ management page at `http://localhost:15673`. The compose stack publishes its own PostgreSQL and RabbitMQ on ports 5433, 5673, and 15673 to avoid colliding with the shared FixForward infrastructure. Docker Compose uses `host.docker.internal` to reach Product Service on port 8082 and Document Service on port 8080; adjust `PRODUCT_SERVICE_DOCKER_URL` or `DOCUMENT_SERVICE_DOCKER_URL` if your ports differ. Stop the services while keeping their local data with `docker compose down`.
+
+GitHub Actions runs the full Maven verification and builds the Docker image for every pull request and for pushes to `main`. The workflow does not publish an image.
+
 ## Database ownership
 
 The Repair Request Service owns a dedicated PostgreSQL database named `repair_request_db` and a dedicated login role named `repair_request_user`.
 
-Follow [Database Configuration](docs/DATABASE.md) to create the database role and database.
+The local `compose.yaml` creates its own repair request database and database user. For a separately managed PostgreSQL server, set the database URL, username, and password in `.env` using the names shown in `.env.example`.
 
 Flyway manages the database schema:
 
@@ -103,17 +139,18 @@ Hibernate validates the schema. Flyway remains the schema owner.
 
 ## RabbitMQ configuration
 
-The service reads RabbitMQ host, port, username, and password from `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, and `RABBITMQ_PASSWORD`. The tracked `.env.example` uses the local RabbitMQ defaults. For local development, start a broker with Docker:
+The service reads RabbitMQ host, port, username, and password from `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, and `RABBITMQ_PASSWORD`. The local Compose file starts RabbitMQ with the service and PostgreSQL:
 
 ```powershell
-docker run --rm --detach --name fixforward-rabbitmq -p 5672:5672 rabbitmq:4-management
+docker compose up --detach rabbitmq
 ```
 
-The publisher uses correlated broker confirms, returned-message handling, mandatory routing, and JSON conversion. Event exchange, queue, routing-key, and payload definitions are introduced with the shared event contract and the event publication task.
+The service enables correlated publisher confirms, returned-message reporting, and mandatory routing. The JSON event is published after the repair request transaction commits. Queues and bindings belong to the receiving service, which should declare and bind its queue to the agreed event exchange and routing key.
 
 ## Local configuration
 
-Copy the tracked environment example:
+If you do not already have a local `.env` file, create one from the tracked example. Then edit the local values:
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env

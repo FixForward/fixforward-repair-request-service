@@ -47,6 +47,12 @@ public class SecurityConfig {
                     "/api/v1/repair-requests"
                 ).hasRole("CUSTOMER")
 
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/v1/repair-requests",
+                    "/api/v1/repair-requests/**"
+                ).hasRole("CUSTOMER")
+
                 .anyRequest().authenticated()
             )
 

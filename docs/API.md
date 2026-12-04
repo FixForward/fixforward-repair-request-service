@@ -1,10 +1,10 @@
-﻿# Repair Request Service API
+# Repair Request Service API
 
 ## 1. Create Repair Request
 
-Creates a repair request and its associated fault details for the authenticated customer.
+Creates a repair request and its associated fault details for the authenticated customer. Supporting repair photographs and videos may optionally be attached through Document Service references.
 
-Before persistence, the service verifies that the authenticated customer owns or can access the referenced product through Product Service.
+Before persistence, the service verifies product ownership through Product Service. When attachment IDs are supplied, it also verifies every document through Document Service.
 
 ### Endpoint
 
@@ -33,7 +33,28 @@ The API Gateway forwards the original Bearer token unchanged according to the ag
 
 The customer identity must never be supplied or controlled by the request body.
 
-### Request Body
+## 2. Request Body
+
+### Request with attachments
+
+```json
+{
+  "productId": "660e8400-e29b-41d4-a716-446655440000",
+  "faultDetails": {
+    "faultDescription": "Washing machine is not draining",
+    "errorCode": null,
+    "additionalInformation": "Machine makes a humming noise"
+  },
+  "attachmentDocumentIds": [
+    "990e8400-e29b-41d4-a716-446655440000",
+    "aa0e8400-e29b-41d4-a716-446655440000"
+  ]
+}
+```
+
+### Request without attachments
+
+The `attachmentDocumentIds` property is optional.
 
 ```json
 {
@@ -46,7 +67,9 @@ The customer identity must never be supplied or controlled by the request body.
 }
 ```
 
-### Request Fields
+An omitted, null, or empty attachment list represents a repair request without attachments.
+
+### Request fields
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -55,19 +78,95 @@ The customer identity must never be supplied or controlled by the request body.
 | faultDetails.faultDescription | String | Yes | Description of the fault |
 | faultDetails.errorCode | String | No | Error code, maximum 100 characters |
 | faultDetails.additionalInformation | String | No | Additional fault information |
-
-### Request validation
-
-- productId and faultDetails are required.
-- faultDetails.faultDescription must contain at least one non-whitespace character.
-- faultDetails.errorCode is optional and may contain at most 100 characters.
-- attachmentDocumentIds is optional; when provided, every ID must be present only once.
-- Each attachment must be an accessible, fully uploaded REPAIR_PHOTO or REPAIR_VIDEO document. The service verifies this with Document Service before saving the repair request.
-- Invalid request fields return HTTP 400 with a fieldErrors object. Invalid attachment ownership or document state is rejected before persistence.
+| attachmentDocumentIds | Array of UUID | No | Document Service IDs for repair photographs or videos |
 
 `customerId` is not accepted as an input field. It is derived from the authenticated JWT.
 
-## 2. Product Ownership Verification
+Attachment IDs must be unique within the request. Null IDs and duplicate IDs are rejected.
+
+## 3. Document Attachment Workflow (K4.7)
+
+The Repair Request Service does not accept multipart files or binary attachment contents.
+
+Files must be uploaded directly to Document Service before the repair request is submitted.
+
+### Step 1 — Upload a document
+
+Document Service endpoint:
+
+```http
+POST /api/v1/documents
+Authorization: Bearer <original-access-token>
+Content-Type: multipart/form-data
+```
+
+Multipart fields:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| file | File | Yes | File contents to upload |
+| documentType | Enum | Yes | Document classification |
+| productId | UUID | No | Optional product metadata reference |
+
+Only these document types are accepted as repair request attachments:
+
+- `REPAIR_PHOTO`
+- `REPAIR_VIDEO`
+
+Document Service derives the owner UUID from the authenticated JWT `userId` claim.
+
+A successful upload returns HTTP `201 Created` and document metadata, including:
+
+- `id`
+- `ownerId`
+- `documentType`
+- `uploadStatus`
+
+Use the returned `id` in the repair request's `attachmentDocumentIds` array.
+
+### Step 2 — Verify document metadata
+
+For each supplied document UUID, Repair Request Service calls:
+
+```http
+GET /api/v1/documents/{documentId}
+Authorization: Bearer <original-access-token>
+```
+
+Document Service scopes this lookup to the authenticated owner derived from the forwarded token.
+
+Repair Request Service verifies the returned metadata:
+
+| Property | Required verification |
+|---|---|
+| id | Must match the requested document UUID |
+| ownerId | Must match the authenticated customer UUID |
+| documentType | Must be `REPAIR_PHOTO` or `REPAIR_VIDEO` |
+| uploadStatus | Must be `COMPLETED` |
+
+A document that is missing or inaccessible to the authenticated customer is rejected.
+
+### Step 3 — Persist document references
+
+After successful Product Service and Document Service verification, Repair Request Service persists:
+
+- The repair request.
+- Its fault details.
+- The ordered list of attachment document UUIDs.
+
+Attachment references are stored in the local `repair_request_attachments` table.
+
+Repair Request Service does not:
+
+- Store uploaded file bytes.
+- Store S3 object keys.
+- Query Document Service database tables.
+- Create a foreign key into Document Service's database.
+- Replace Document Service's file ownership or download authorization.
+
+Document Service remains responsible for document metadata, file contents, private storage, and document downloads.
+
+## 4. Product Ownership Verification
 
 The Repair Request Service must not trust a product UUID merely because it was supplied in the request body.
 
@@ -93,9 +192,9 @@ Product Service independently validates the JWT and obtains the authenticated cu
 
 Product Service checks the product using the authenticated customer identity and requested product UUID. It returns the product only when it is accessible to that customer.
 
-A missing product and a product owned by another customer are represented by the same not-found response. The Repair Request Service does not disclose whether another customer's product exists.
+A missing product and a product owned by another customer are represented by the same not-found response.
 
-### Persistence ordering
+## 5. Verification and Persistence Ordering
 
 The service follows this sequence:
 
@@ -105,29 +204,15 @@ The service follows this sequence:
 4. Call Product Service with the requested product UUID.
 5. Forward the original Bearer token unchanged.
 6. Confirm that Product Service returned the requested product ID.
-7. Persist the repair request and associated fault details.
+7. Verify each attachment ID through Document Service, forwarding the same original Bearer token.
+8. Confirm the returned document ID, owner ID, accepted document type, and completed upload status.
+9. Persist the repair request, fault details, and document UUID references.
 
-If ownership verification fails, the repair request is not persisted.
+If product ownership verification or any attachment verification fails, the repair request is not persisted.
 
-The Product Service HTTP call is completed before the persistence service starts its database transaction.
+Product Service and Document Service HTTP calls are completed before the database persistence service starts its transaction.
 
-### Product Service configuration
-
-The Product Service base URL is configured using:
-
-```properties
-PRODUCT_SERVICE_BASE_URL=http://localhost:8082
-```
-
-The application property is:
-
-```properties
-fixforward.product-service.base-url=${PRODUCT_SERVICE_BASE_URL:http://localhost:8082}
-```
-
-The Product Service and Repair Request Service must use the agreed shared Base64-encoded HS256 JWT secret so that the original token can be independently verified by both services.
-
-## 3. Successful Response
+## 6. Successful Response
 
 HTTP `201 Created`
 
@@ -136,7 +221,10 @@ HTTP `201 Created`
   "id": "770e8400-e29b-41d4-a716-446655440000",
   "customerId": "550e8400-e29b-41d4-a716-446655440000",
   "productId": "660e8400-e29b-41d4-a716-446655440000",
-  "status": "PENDING",
+  "attachmentDocumentIds": [
+    "990e8400-e29b-41d4-a716-446655440000",
+    "aa0e8400-e29b-41d4-a716-446655440000"
+  ],
   "faultDetails": {
     "id": "880e8400-e29b-41d4-a716-446655440000",
     "faultDescription": "Washing machine is not draining",
@@ -148,44 +236,55 @@ HTTP `201 Created`
 }
 ```
 
+When no attachments are supplied, `attachmentDocumentIds` is returned as an empty array.
+
 The response's `customerId` represents the authenticated customer, not a client-supplied value.
 
-The response is returned only after Product Service confirms that the product is accessible to the authenticated customer and the repair request has been persisted.
+The response is returned only after all required downstream verification succeeds and the repair request has been persisted.
 
-### Status lifecycle
+## 7. Customer Repair Request History (K4.17)
 
-New requests start in PENDING while mandatory AI assessment is pending. Status is included in the creation response. Only backend workflow code may change it; clients cannot set status in the request body.
+Both history endpoints require an Identity Service-issued JWT with the CUSTOMER role. The service obtains the customer UUID from the verified `userId` claim; a customer UUID is never accepted as a query parameter or request body field.
 
-| Status | Meaning |
-|---|---|
-| PENDING | Awaiting the mandatory assessment or a new processing attempt |
-| RETRYING | An assessment retry is scheduled or running |
-| READY_FOR_MATCHING | Assessment succeeded; the request may enter provider matching |
-| MATCHED | Matching selected providers |
-| FAILED | Assessment could not be completed under the retry policy |
-| CANCELLED | Request was cancelled before matching completed |
+### List the authenticated customer's requests
 
-Allowed transitions are PENDING to RETRYING, READY_FOR_MATCHING, FAILED, or CANCELLED; RETRYING to PENDING, READY_FOR_MATCHING, FAILED, or CANCELLED; and READY_FOR_MATCHING to MATCHED or CANCELLED. MATCHED, FAILED, and CANCELLED are terminal. Repeating the current status is idempotent.
+```http
+GET /api/v1/repair-requests
+Authorization: Bearer <access-token>
+```
 
-## 4. Error Responses
+Returns HTTP `200 OK` and an array of repair request responses, ordered newest first. An empty history returns `[]`.
+
+### Get one request from the authenticated customer's history
+
+```http
+GET /api/v1/repair-requests/{repairRequestId}
+Authorization: Bearer <access-token>
+```
+
+Returns HTTP `200 OK` and the repair request response when it belongs to the authenticated customer. A missing request and a request owned by another customer both return HTTP `404 Not Found`, so the API does not reveal whether another customer's request exists.
+
+## 8. Matching eligibility (K4.16)
+
+The service only permits a request to enter `READY_FOR_MATCHING` through the successful AI assessment completion event handler. General status updates cannot move a request from `PENDING` or `RETRYING` to that status. A failed assessment leaves the request in `RETRYING` or `FAILED` according to its failure event. Provider matching must use only requests in `READY_FOR_MATCHING`; the status transition to `MATCHED` is rejected with HTTP `409 Conflict` from every other status.
+
+## 9. Tests and local workflow checks (K4.18 and K4.19)
+
+Run `.\mvnw.cmd --batch-mode verify` from the repository root on Windows, or `./mvnw --batch-mode verify` on Linux or macOS. The test suite checks event-driven status changes, the matching eligibility guard, customer history ownership, attachment verification, and database migrations. Integration tests require Docker because PostgreSQL and RabbitMQ are started with Testcontainers.
+
+For the end-to-end HTTP checks, import the Postman collection and local environment from `postman/`. Configure a real customer token and a product owned by that customer before running successful creation requests. The collection covers health, repair creation, history list/detail, attachment workflows, and an optional local RabbitMQ event simulation. Do not point the event simulation at a production broker.
+
+## 10. Error Responses
 
 ### 400 Bad Request
 
-Returned when request validation fails or the request body contains malformed values.
+Returned when:
 
-Example:
-
-```json
-{
-  "timestamp": "2026-12-04T13:30:00Z",
-  "status": 400,
-  "error": "Bad Request",
-  "message": "Request validation failed",
-  "fieldErrors": {
-    "faultDetails.faultDescription": "must not be blank"
-  }
-}
-```
+- Request validation fails.
+- The request body contains malformed values.
+- An attachment document ID is null.
+- Duplicate attachment document IDs are supplied.
+- A document type other than `REPAIR_PHOTO` or `REPAIR_VIDEO` is attached.
 
 ### 401 Unauthorized
 
@@ -196,6 +295,7 @@ Returned when:
 - The JWT signature cannot be verified.
 - The JWT has expired.
 - The authenticated JWT does not contain a valid `userId` UUID.
+- Required authentication information is missing for downstream verification.
 
 ### 403 Forbidden
 
@@ -203,21 +303,29 @@ Returned when the authenticated identity does not have the required CUSTOMER rol
 
 ### 404 Not Found
 
-Returned when Product Service reports that the requested product is not found or is not accessible to the authenticated customer.
+Returned when:
 
-The response intentionally does not disclose whether a product belongs to another customer.
+- Product Service reports that the requested product is not found or is not accessible to the authenticated customer.
+- Document Service reports that an attachment is not found or is not accessible to the authenticated customer.
+- Returned document ownership does not match the authenticated customer.
+
+The response intentionally does not disclose whether another customer's product or document exists.
+
+### 409 Conflict
+
+Returned when an attachment's upload status is not `COMPLETED`.
 
 ### 502 Bad Gateway
 
-Returned when Product Service rejects the downstream request with an unexpected client error, or returns an invalid or unexpected response.
+Returned when a downstream service rejects the request with an unexpected client error, or returns incomplete, malformed, or unexpected metadata.
 
 ### 503 Service Unavailable
 
-Returned when Product Service is unavailable, returns a server error, or cannot be reached within the configured connection/read timeout.
+Returned when Product Service or Document Service is unavailable, returns a server error, or cannot be reached within the configured connection/read timeout.
 
-A failed downstream ownership check never creates a repair request.
+A failed product ownership check or attachment verification never creates a repair request.
 
-## 5. Authentication and Identity Contract
+## 11. Authentication and Identity Contract
 
 The Identity Service issues JWTs containing:
 
@@ -240,22 +348,29 @@ The agreed authentication propagation flow is:
 5. Repair Request Service extracts the verified `userId`.
 6. Repair Request Service forwards the same Bearer token to Product Service.
 7. Product Service independently verifies the token and checks product ownership using `userId`.
-8. Repair Request Service persists the repair request only after successful ownership verification.
+8. Repair Request Service forwards the same Bearer token to Document Service for owner-scoped metadata verification.
+9. Document Service independently verifies the JWT and obtains the document owner from `userId`.
+10. Repair Request Service persists the repair request only after all required verification succeeds.
 
 The same configured Base64-encoded `JWT_SECRET` is used for HS256 verification by participating services under the agreed J2.9 contract.
 
-## 6. Current Implementation Boundaries
+## 12. Database and Service Boundaries
 
 - Repair Request Service owns its database and persistence.
 - RepairRequest and FaultDetails are persisted transactionally.
+- Attachment UUID references are persisted with the repair request.
+- Flyway V3 creates the `repair_request_attachments` table.
+- The attachment table has a local foreign key to `repair_requests`.
+- No foreign key to Document Service is created.
 - Customer identity is derived from authenticated JWT claims.
 - Product ownership is verified through the Product Service API.
-- Product identifiers remain external UUID references.
-- No cross-service database access or cross-service foreign keys are introduced.
-- Optional repair-photo and repair-video attachments are supported through Document Service.
-- RabbitMQ publishing and mandatory AI assessment are not included yet.
+- Document metadata and ownership are verified through the Document Service API.
+- Only completed `REPAIR_PHOTO` and `REPAIR_VIDEO` documents are accepted.
+- Product, customer, and document identifiers remain external UUID references.
+- File contents remain in Document Service private storage.
+- RabbitMQ publishing and mandatory AI assessment are not included in K4.7.
 
-## 7. Technology
+## 13. Technology
 
 - Java 21
 - Spring Boot 4.2.0
@@ -269,4 +384,3 @@ The same configured Base64-encoded `JWT_SECRET` is used for HS256 verification b
 - Flyway
 - Bean Validation
 - PostgreSQL Testcontainers
-

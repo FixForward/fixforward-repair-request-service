@@ -153,6 +153,18 @@ public class RepairRequest {
         status = nextStatus;
     }
 
+    /** Only the successful AI assessment flow may make a request matchable. */
+    public void markAssessmentCompleted() {
+        if (status != RepairRequestStatus.PENDING
+                && status != RepairRequestStatus.RETRYING) {
+            throw new InvalidRepairRequestStatusTransitionException(
+                    status,
+                    RepairRequestStatus.READY_FOR_MATCHING
+            );
+        }
+        status = RepairRequestStatus.READY_FOR_MATCHING;
+    }
+
     public FaultDetails getFaultDetails() {
         return faultDetails;
     }
