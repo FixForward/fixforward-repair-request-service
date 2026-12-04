@@ -76,6 +76,8 @@ Hibernate uses `spring.jpa.hibernate.ddl-auto=validate`. Flyway owns schema chan
 
 Do not edit an already-applied migration. Introduce subsequent schema changes as new versioned migrations.
 
+The V4 migration adds the required repair request status column and constrains it to supported lifecycle values.
+
 ## 4. K4.3 Repair Request Schema
 
 ### repair_requests
@@ -85,6 +87,7 @@ Do not edit an already-applied migration. Introduce subsequent schema changes as
 | id | UUID | Primary key |
 | customer_id | UUID | Required external Customer reference |
 | product_id | UUID | Required external Product reference |
+| status | VARCHAR(32) | Required repair request lifecycle status |
 | created_at | TIMESTAMP WITHOUT TIME ZONE | Required, immutable creation timestamp |
 | updated_at | TIMESTAMP WITHOUT TIME ZONE | Required update timestamp |
 

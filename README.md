@@ -22,6 +22,7 @@ The Repair Request Service currently includes:
 - Optional repair-photo and repair-video attachments.
 - Persistence of external document UUID references without storing file binaries.
 - Prevention of repair request persistence when Product Service or Document Service verification fails.
+- Persisted request lifecycle statuses with enforced transition rules.
 
 The Repair Request Service owns its database. Product, customer, and document identifiers remain external UUID references. The service does not access another service's database or introduce cross-service foreign keys.
 

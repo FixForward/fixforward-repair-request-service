@@ -136,6 +136,7 @@ HTTP `201 Created`
   "id": "770e8400-e29b-41d4-a716-446655440000",
   "customerId": "550e8400-e29b-41d4-a716-446655440000",
   "productId": "660e8400-e29b-41d4-a716-446655440000",
+  "status": "PENDING",
   "faultDetails": {
     "id": "880e8400-e29b-41d4-a716-446655440000",
     "faultDescription": "Washing machine is not draining",
@@ -150,6 +151,21 @@ HTTP `201 Created`
 The response's `customerId` represents the authenticated customer, not a client-supplied value.
 
 The response is returned only after Product Service confirms that the product is accessible to the authenticated customer and the repair request has been persisted.
+
+### Status lifecycle
+
+New requests start in PENDING while mandatory AI assessment is pending. Status is included in the creation response. Only backend workflow code may change it; clients cannot set status in the request body.
+
+| Status | Meaning |
+|---|---|
+| PENDING | Awaiting the mandatory assessment or a new processing attempt |
+| RETRYING | An assessment retry is scheduled or running |
+| READY_FOR_MATCHING | Assessment succeeded; the request may enter provider matching |
+| MATCHED | Matching selected providers |
+| FAILED | Assessment could not be completed under the retry policy |
+| CANCELLED | Request was cancelled before matching completed |
+
+Allowed transitions are PENDING to RETRYING, READY_FOR_MATCHING, FAILED, or CANCELLED; RETRYING to PENDING, READY_FOR_MATCHING, FAILED, or CANCELLED; and READY_FOR_MATCHING to MATCHED or CANCELLED. MATCHED, FAILED, and CANCELLED are terminal. Repeating the current status is idempotent.
 
 ## 4. Error Responses
 
