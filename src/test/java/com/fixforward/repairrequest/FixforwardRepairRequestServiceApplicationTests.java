@@ -45,6 +45,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import com.fixforward.repairrequest.client.ProductServiceClient;
 import com.fixforward.repairrequest.entity.FaultDetails;
 import com.fixforward.repairrequest.entity.RepairRequest;
+import com.fixforward.repairrequest.entity.RepairRequestStatus;
+import com.fixforward.repairrequest.exception.InvalidRepairRequestStatusTransitionException;
+import com.fixforward.repairrequest.repository.RepairRequestRepository;
+import com.fixforward.repairrequest.service.RepairRequestService;
 
 @Testcontainers
 @SpringBootTest
@@ -69,6 +73,12 @@ class FixforwardRepairRequestServiceApplicationTests {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private RepairRequestRepository repairRequestRepository;
+
+    @Autowired
+    private RepairRequestService repairRequestService;
 
     /*
      * Product Service is tested separately in ProductServiceClientTest.
@@ -377,6 +387,9 @@ class FixforwardRepairRequestServiceApplicationTests {
 
         assertThat(response.path("id").asString()).isNotBlank();
 
+        assertThat(response.path("status").asString())
+                .isEqualTo("PENDING");
+
         assertThat(response.path("customerId").asString())
                 .isEqualTo(authenticatedCustomerId.toString())
                 .isNotEqualTo(spoofedCustomerId.toString());
@@ -581,6 +594,72 @@ class FixforwardRepairRequestServiceApplicationTests {
         assertThat(recordsAfter).isEqualTo(recordsBefore);
         verifyNoInteractions(productServiceClient);
     }
+    // =========================================================
+
+    // REPAIR REQUEST STATUS TESTS
+    // =========================================================
+
+    @Test
+    void persistsAndEnforcesRepairRequestStatusTransitions() {
+
+        RepairRequest repairRequest = new RepairRequest(
+                UUID.randomUUID(),
+                UUID.randomUUID()
+        );
+        repairRequest.setFaultDetails(new FaultDetails(
+                "Machine is not draining",
+                null,
+                null
+        ));
+
+        RepairRequest savedRequest =
+                repairRequestRepository.saveAndFlush(repairRequest);
+
+        assertThat(savedRequest.getStatus())
+                .isEqualTo(RepairRequestStatus.PENDING);
+
+        assertThat(repairRequestService.updateStatus(
+                savedRequest.getId(),
+                RepairRequestStatus.RETRYING
+        ).status()).isEqualTo(RepairRequestStatus.RETRYING);
+
+        assertThat(repairRequestService.updateStatus(
+                savedRequest.getId(),
+                RepairRequestStatus.PENDING
+        ).status()).isEqualTo(RepairRequestStatus.PENDING);
+
+        assertThat(repairRequestService.updateStatus(
+                savedRequest.getId(),
+                RepairRequestStatus.PENDING
+        ).status()).isEqualTo(RepairRequestStatus.PENDING);
+
+        assertThat(repairRequestService.updateStatus(
+                savedRequest.getId(),
+                RepairRequestStatus.READY_FOR_MATCHING
+        ).status()).isEqualTo(RepairRequestStatus.READY_FOR_MATCHING);
+
+        assertThat(repairRequestService.updateStatus(
+                savedRequest.getId(),
+                RepairRequestStatus.MATCHED
+        ).status()).isEqualTo(RepairRequestStatus.MATCHED);
+
+        assertThatThrownBy(() -> repairRequestService.updateStatus(
+                savedRequest.getId(),
+                RepairRequestStatus.RETRYING
+        ))
+                .isInstanceOf(
+                        InvalidRepairRequestStatusTransitionException.class
+                );
+
+        String persistedStatus = jdbcTemplate.queryForObject(
+                "SELECT status FROM repair_requests WHERE id = ?",
+                String.class,
+                savedRequest.getId()
+        );
+
+        assertThat(persistedStatus).isEqualTo("MATCHED");
+    }
+
     // =========================================================
     // AUTHENTICATION AND AUTHORIZATION TESTS
     // =========================================================

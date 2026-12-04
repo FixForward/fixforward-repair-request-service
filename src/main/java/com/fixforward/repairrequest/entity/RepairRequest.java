@@ -10,6 +10,8 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
@@ -23,6 +25,8 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+
+import com.fixforward.repairrequest.exception.InvalidRepairRequestStatusTransitionException;
 
 @Entity
 @Table(
@@ -49,6 +53,10 @@ public class RepairRequest {
 
     @Column(name = "product_id", nullable = false, updatable = false)
     private UUID productId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 32)
+    private RepairRequestStatus status = RepairRequestStatus.PENDING;
 
     @OneToOne(
         mappedBy = "repairRequest",
@@ -123,6 +131,26 @@ public class RepairRequest {
 
     public UUID getProductId() {
         return productId;
+    }
+
+    public RepairRequestStatus getStatus() {
+        return status;
+    }
+
+    public void transitionTo(RepairRequestStatus nextStatus) {
+
+        if (status == nextStatus) {
+            return;
+        }
+
+        if (!status.canTransitionTo(nextStatus)) {
+            throw new InvalidRepairRequestStatusTransitionException(
+                    status,
+                    nextStatus
+            );
+        }
+
+        status = nextStatus;
     }
 
     public FaultDetails getFaultDetails() {
