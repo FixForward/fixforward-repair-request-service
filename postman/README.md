@@ -1,4 +1,3 @@
-@'
 # FixForward Repair Request Service - Postman
 
 ## Files
@@ -15,85 +14,133 @@
 
 ## Local configuration
 
-The default Repair Request Service base URL is:
+The default Repair Request Service URL is:
 
 `http://localhost:8081`
 
-Change `baseUrl` if the service is running on another port.
+The default Document Service URL is:
 
-Product Service must also be running and reachable from the Repair Request Service using its configured `PRODUCT_SERVICE_BASE_URL`.
+`http://localhost:8080`
 
-The default Product Service base URL is:
+The environment variables are:
 
-`http://localhost:8082`
+| Variable | Purpose |
+|---|---|
+| `baseUrl` | Repair Request Service base URL |
+| `documentServiceBaseUrl` | Document Service base URL |
+| `accessToken` | Identity-issued customer JWT |
+| `providerAccessToken` | Optional provider JWT for authorization tests |
+| `productId` | UUID of a product owned by the authenticated customer |
+| `unownedProductId` | UUID of an inaccessible or unknown product |
+| `repairPhotoDocumentId` | ID returned by the repair photo upload |
+| `repairVideoDocumentId` | ID returned by the repair video upload |
+| `missingDocumentId` | Test UUID for missing-document rejection |
+| `invoiceDocumentId` | ID returned by the invoice upload |
 
-## Authentication setup
+Change the service URLs if your local ports differ.
+
+## Authentication
 
 The Repair Request Service requires an Identity Service-issued JWT.
 
-1. Log in through the Identity Service.
-2. Obtain an access token containing the `userId` claim.
-3. Set the `accessToken` environment variable to that token.
-4. Keep the token local. Do not commit tokens or secrets.
+1. Log in through Identity Service.
+2. Obtain a customer access token containing the `userId` claim.
+3. Set `accessToken` in the Postman environment.
+4. Keep the token local. Never commit it.
 
-The collection automatically sends:
+The collection uses:
 
 `Authorization: Bearer {{accessToken}}`
 
-The original Bearer token is forwarded by the Repair Request Service to Product Service for independent authentication and product ownership verification.
-
-The `providerAccessToken` variable is optional. Populate it with a valid provider JWT to execute the provider authorization test, which should return HTTP 403.
+The original Bearer token is forwarded unchanged to Product Service and Document Service.
 
 ## Product test data
 
-Set the following environment variables before running the ownership verification requests:
+Set:
 
-| Variable | Value |
+| Variable | Required value |
 |---|---|
-| `productId` | UUID of a product owned by the customer represented by `accessToken` |
-| `unownedProductId` | UUID of a product owned by a different customer, or a UUID that does not exist |
+| `productId` | A real product owned by the authenticated customer |
+| `unownedProductId` | A product owned by another customer or an unknown UUID |
 
-The `productId` request should return HTTP 201.
+The successful product ownership request should return HTTP 201.
 
-The `unownedProductId` request should return HTTP 404. Product Service does not disclose whether a product is missing or belongs to another customer.
+The inaccessible or unknown product request should return HTTP 404.
 
-Do not use an arbitrary UUID for the successful ownership request. It must refer to a real product owned by the authenticated customer.
+## Document attachment workflow
 
-## Collection folders
+Supporting files must be uploaded to Document Service before repair request creation.
+
+The supported attachment document types are:
+
+- `REPAIR_PHOTO`
+- `REPAIR_VIDEO`
+
+Document Service validates and stores the uploaded file and returns its document UUID.
+
+Repair Request Service accepts these UUIDs through the optional `attachmentDocumentIds` array.
+
+It verifies document ownership, document type, and completed upload status before persistence.
+
+Repair Request Service stores document UUID references only. File contents remain under Document Service ownership.
+
+### Recommended execution sequence
+
+Inside `04 - Document Attachments`:
+
+1. `Upload Repair Photo`
+2. `Upload Repair Video`
+3. `Upload Invoice - Unsupported Attachment Test`
+4. `Create Repair Request - With Photo and Video`
+5. `Reject Duplicate Attachment IDs - Expect 400`
+6. `Reject Missing Document - Expect 404`
+7. `Reject Unsupported Attachment Type - Expect 400`
+
+The upload requests save their returned UUIDs into the corresponding environment variables.
+
+Use a valid supported image for the photo upload, a valid supported video for the video upload, and a valid PDF for the invoice upload.
+
+Before running the successful repair request, make sure `productId` belongs to the customer represented by `accessToken`.
+
+### Expected attachment results
+
+| Scenario | Expected result |
+|---|---|
+| Completed repair photo and video | HTTP 201 |
+| Duplicate document UUID | HTTP 400 |
+| Missing document UUID | HTTP 404 |
+| Invoice attached as repair evidence | HTTP 400 |
+| Attachment upload not completed | HTTP 409 |
+
+An omitted or empty attachment list remains supported.
+
+The automated test suite additionally covers cross-customer documents, invalid metadata, token forwarding, and downstream service failures.
+
+## Existing collection folders
 
 ### 00 - Health Checks
 
-Checks the public Actuator health endpoint.
+Tests the public Actuator health endpoint.
 
 ### 01 - Product Ownership Verification
 
-Tests:
-
-- Product owned by the authenticated customer: HTTP 201.
-- Product not owned by the authenticated customer or unknown product: HTTP 404.
-
-The automated integration tests additionally verify that failed ownership verification does not persist a repair request.
+Tests successful and rejected product ownership verification.
 
 ### 02 - Validation Errors
 
-Tests rejection of a blank fault description.
-
-Expected response: HTTP 400.
+Tests request validation, including blank fault descriptions.
 
 ### 03 - Authentication and Authorization
 
-Tests:
+Tests missing tokens, invalid tokens, non-customer roles, and customer identity spoofing.
 
-- Missing Bearer token: HTTP 401.
-- Invalid Bearer token: HTTP 401.
-- Authenticated provider: HTTP 403.
-- Customer ID spoofing attempt: the persisted customer UUID must come from the authenticated JWT.
+### 04 - Document Attachments
 
-## Important security notes
+Tests document upload, repair request attachment references, duplicate IDs, missing documents, and unsupported document types.
 
-The spoofing request deliberately includes an untrusted `customerId` field. The service must derive the persisted customer identity from the verified JWT `userId` claim.
+## Security notes
 
-Product ownership is verified by Product Service using the same original Bearer token.
-
-JWT tokens, signing secrets, and real local environment files must never be stored in the collection or committed to the repository.
-'@ | Set-Content -Path ".\postman\README.md" -Encoding utf8
+- Never commit `.env`, real JWTs, passwords, signing keys, or storage credentials.
+- Use synthetic test accounts and test documents.
+- Never upload real customer documents into development test environments without authorization.
+- Document Service remains responsible for file ownership, storage, and downloads.

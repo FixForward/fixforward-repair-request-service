@@ -1,6 +1,6 @@
-
 package com.fixforward.repairrequest.dto.request;
 
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -14,6 +14,8 @@ public class CreateRepairRequestRequest {
     @NotNull
     @Valid
     private CreateFaultDetailsRequest faultDetails;
+
+    private List<UUID> attachmentDocumentIds;
 
     public UUID getProductId() {
         return productId;
@@ -29,5 +31,15 @@ public class CreateRepairRequestRequest {
 
     public void setFaultDetails(CreateFaultDetailsRequest faultDetails) {
         this.faultDetails = faultDetails;
+    }
+
+    public List<UUID> getAttachmentDocumentIds() {
+        return attachmentDocumentIds;
+    }
+
+    public void setAttachmentDocumentIds(
+            List<UUID> attachmentDocumentIds) {
+
+        this.attachmentDocumentIds = attachmentDocumentIds;
     }
 }
