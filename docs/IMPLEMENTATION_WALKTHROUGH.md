@@ -9,9 +9,9 @@ This guide explains how the FixForward Repair Request Service implementation wor
 3. The customer sends a repair request to Repair Request Service with a product ID, fault description, and optional document IDs.
 4. Repair Request Service checks the customer token, confirms the customer owns the product, and checks that each document belongs to the customer and is a completed repair photo or video.
 5. The service saves the repair request and publishes a `RepairRequestSubmitted` event to RabbitMQ.
-6. AI Service consumes that event, performs its assessment, and sends back either `AIRepairAssessmentCompleted` or `AIRepairAssessmentFailed`.
-7. A successful assessment changes the request to `READY_FOR_MATCHING`. A retryable error changes it to `RETRYING`; a final error changes it to `FAILED`.
-8. A provider can only be matched after the request is ready. A general status change cannot skip the assessment step.
+6. AI Service consumes that event, performs its assessment, and sends back either AIRepairAssessmentCompleted or a terminal AIRepairAssessmentFailed.
+7. A successful assessment changes the request to READY_FOR_MATCHING and stores a matching-readiness event in the database outbox in the same transaction. A terminal failure changes it to FAILED.
+8. A provider can only be matched after the request is ready. The current readiness event carries request and assessment IDs only; matching also needs category, fault/skills, location, appointment time, and duration, whose sources and transport still need agreement.
 9. The customer can list their requests or open one request from their own history.
 
 ## 2. What K4.12-K4.22 added
@@ -20,7 +20,7 @@ This guide explains how the FixForward Repair Request Service implementation wor
 |---|---|---|
 | K4.12 | Publishes `RepairRequestSubmitted` only after the request has been saved. | `event/RepairRequestEventPublisher.java`, `service/RepairRequestCreationService.java` |
 | K4.13 | Receives a successful AI assessment event and marks the request ready. | `event/AIRepairAssessmentCompletedListener.java`, `service/RepairRequestAssessmentService.java` |
-| K4.14 | Receives an AI assessment failure and records retryable or final failure. | `event/AIRepairAssessmentFailedListener.java`, `service/RepairRequestAssessmentService.java` |
+| K4.14 | Receives the terminal AI assessment failure event and records final failure. | AIRepairAssessmentFailedListener, RepairRequestAssessmentService |
 | K4.15 | Keeps request statuses in sync with retry and failure handling. | `entity/RepairRequestStatus.java`, `service/RepairRequestAssessmentService.java` |
 | K4.16 | Blocks any general status update from skipping the successful AI assessment step. | `entity/RepairRequest.java`, `entity/RepairRequestStatus.java` |
 | K4.17 | Adds customer-owned request list and request detail endpoints. | `controller/RepairRequestController.java`, `service/RepairRequestService.java`, `repository/RepairRequestRepository.java` |
@@ -37,8 +37,8 @@ The statuses mean:
 | Status | Plain meaning |
 |---|---|
 | `PENDING` | The request is saved and the AI assessment is not finished. |
-| `RETRYING` | AI Service reported a temporary failure and will retry. |
-| `READY_FOR_MATCHING` | AI Service reported success; provider matching may begin. |
+| `RETRYING` | AI Service is retrying internally; intermediate retry updates are not sent as terminal failure events. |
+| `READY_FOR_MATCHING` | AI Service reported success and the readiness event can be sent; matching waits until its required data sources are agreed and available. |
 | `MATCHED` | A provider has been matched. |
 | `FAILED` | The AI assessment failed permanently or ran out of attempts. |
 | `CANCELLED` | The request was cancelled. |
@@ -46,9 +46,9 @@ The statuses mean:
 Allowed workflow:
 
 ```text
-PENDING --retryable AI failure--> RETRYING
+
 PENDING or RETRYING --successful AI assessment--> READY_FOR_MATCHING --> MATCHED
-PENDING or RETRYING --final AI failure--> FAILED
+PENDING or RETRYING --terminal AI failure--> FAILED
 READY_FOR_MATCHING --> CANCELLED
 ```
 
@@ -82,7 +82,7 @@ Set local values for:
 - `DB_PASSWORD`: password for the repair request database container.
 - `JWT_SECRET`: the shared Base64-encoded HS256 key used by the local FixForward services. It must decode to at least 32 bytes.
 - `PRODUCT_SERVICE_BASE_URL` and `DOCUMENT_SERVICE_BASE_URL`: addresses used when running the Java service directly on Windows.
-- `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD`: local broker credentials. The example uses RabbitMQ's local-development defaults.
+- RABBITMQ_USERNAME and RABBITMQ_PASSWORD: use the dedicated local service account shown in .env.example. For a shared broker, ask the broker administrator to provide a separate account scoped to this service and its required queues/exchanges.
 
 Do not paste real passwords, JWTs, or signing keys into this guide, the Postman collection, GitHub, or a source file.
 
@@ -190,11 +190,11 @@ This step simulates an AI Service message against the local RabbitMQ broker only
 1. Make sure the customer create request has saved `repairRequestId`.
 2. Set the three local broker variables described above.
 3. In Postman, open **06 - Local AI Assessment Event Check**.
-4. Click **Publish Successful Assessment Event to Local RabbitMQ**, then click **Send**. The request uses RabbitMQ's local management API to publish an `AIRepairAssessmentCompleted` v1 JSON message to the `fixforward.events` exchange with routing key `ai-repair-assessment.completed.v1`.
+4. Click **Publish Successful Assessment Event to Local RabbitMQ**, then click **Send**. The request uses RabbitMQ local management API to publish the canonical AIRepairAssessmentCompleted v1 JSON envelope to fixforward.events with routing key ai.repair-assessment.completed.v1.
 5. Expect HTTP 200 and `routed: true`. This means RabbitMQ delivered the event to the service's bound queue.
 6. Click **Confirm Request Became Ready for Matching**, then **Send**. Expect `READY_FOR_MATCHING`. Event processing is asynchronous; wait briefly and send the confirmation request again if the first read happens too soon.
 
-The service has separate durable queues for assessment success and failure. Invalid or unprocessable messages are routed to dead-letter queues. Retry policy for performing another AI attempt belongs to AI Service; the repair service records the retryable state it receives.
+Both AI event routes feed the same durable queue. Invalid or repeatedly unprocessable messages are sent to its dead-letter queue. AI Service owns retries for its AI work. The repair service deduplicates incoming events by event ID. After success, it publishes the ID-only RepairRequestReadyForMatching event through a database outbox with RabbitMQ confirms and capped retries. Matching must wait for the missing matching-data sources and transport to be agreed.
 
 ## 11. API calls and example bodies
 

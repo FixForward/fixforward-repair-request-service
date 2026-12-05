@@ -54,9 +54,11 @@ import com.fixforward.repairrequest.client.ProductServiceClient;
 import com.fixforward.repairrequest.entity.FaultDetails;
 import com.fixforward.repairrequest.entity.RepairRequest;
 import com.fixforward.repairrequest.entity.RepairRequestStatus;
+import com.fixforward.repairrequest.event.AIRepairAssessmentCompletedData;
 import com.fixforward.repairrequest.event.AIRepairAssessmentCompletedEvent;
 import com.fixforward.repairrequest.exception.InvalidRepairRequestStatusTransitionException;
 import com.fixforward.repairrequest.repository.RepairRequestRepository;
+import com.fixforward.repairrequest.repository.RepairRequestEventOutboxRepository;
 import com.fixforward.repairrequest.service.RepairRequestService;
 import com.fixforward.repairrequest.service.RepairRequestAssessmentService;
 
@@ -94,6 +96,9 @@ class FixforwardRepairRequestServiceApplicationTests {
 
     @Autowired
     private RepairRequestService repairRequestService;
+
+    @Autowired
+    private RepairRequestEventOutboxRepository eventOutboxRepository;
 
     @Autowired
     private RepairRequestAssessmentService repairRequestAssessmentService;
@@ -172,11 +177,11 @@ class FixforwardRepairRequestServiceApplicationTests {
     }
 
     @Test
-    void flywayAppliesBothMigrationsAndCreatesExpectedTables() {
+    void flywayAppliesAllMigrationsAndCreatesExpectedTables() {
 
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history "
-                        + "WHERE version IN ('1', '2') "
+                        + "WHERE version IN ('1', '2', '3', '4', '5') "
                         + "AND success = TRUE ORDER BY installed_rank",
                 String.class
         );
@@ -190,10 +195,10 @@ class FixforwardRepairRequestServiceApplicationTests {
                 String.class
         );
 
-        assertThat(versions).containsExactly("1", "2");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5");
 
         assertThat(applicationTables)
-                .contains("fault_details", "repair_requests");
+                .contains("fault_details", "repair_requests", "repair_request_event_inbox", "repair_request_event_outbox");
 
         Integer externalForeignKeyCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM pg_constraint c "
@@ -653,7 +658,7 @@ class FixforwardRepairRequestServiceApplicationTests {
     // =========================================================
 
     @Test
-    void persistsAndEnforcesRepairRequestStatusTransitions() {
+    void persistsAndEnforcesRepairRequestStatusTransitions() throws Exception {
 
         RepairRequest repairRequest = new RepairRequest(
                 UUID.randomUUID(),
@@ -694,15 +699,31 @@ class FixforwardRepairRequestServiceApplicationTests {
         repairRequestAssessmentService.markAssessmentCompleted(
                 new AIRepairAssessmentCompletedEvent(
                         UUID.randomUUID(),
-                        AIRepairAssessmentCompletedEvent.EVENT_TYPE,
+                        AIRepairAssessmentCompletedEvent.EVENT_NAME,
                         AIRepairAssessmentCompletedEvent.SCHEMA_VERSION,
                         Instant.now(),
+                        AIRepairAssessmentCompletedEvent.PRODUCER,
                         savedRequest.getId(),
-                        UUID.randomUUID()
-                ));
+                        new AIRepairAssessmentCompletedData(
+                                savedRequest.getId(),
+                                UUID.randomUUID(),
+                                UUID.randomUUID(),
+                                "1",
+                                objectMapper.readTree("{}"))));
         assertThat(repairRequestRepository.findById(savedRequest.getId())
                 .orElseThrow().getStatus())
                 .isEqualTo(RepairRequestStatus.READY_FOR_MATCHING);
+
+        var readinessOutbox = eventOutboxRepository
+                .findByEventTypeAndRepairRequestId(
+                        "RepairRequestReadyForMatching", savedRequest.getId())
+                .orElseThrow();
+        assertThat(readinessOutbox.getEventId()).isNotNull();
+        assertThat(readinessOutbox.getPublishedAt()).isNull();
+        assertThat(readinessOutbox.getEventPayload().path("eventType").asString())
+                .isEqualTo("RepairRequestReadyForMatching");
+        assertThat(readinessOutbox.getEventPayload().path("assessmentId").asString())
+                .isNotBlank();
 
         assertThat(repairRequestService.updateStatus(
                 savedRequest.getId(),

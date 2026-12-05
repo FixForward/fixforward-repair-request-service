@@ -3,15 +3,17 @@ package com.fixforward.repairrequest.event;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Version 1 event contract published by AI Service after assessment succeeds. */
+/** Common J2.7 envelope for a successful AI assessment. */
 public record AIRepairAssessmentCompletedEvent(
         UUID eventId,
-        String eventType,
+        String eventName,
         int schemaVersion,
         Instant occurredAt,
-        UUID repairRequestId,
-        UUID assessmentId
+        String producer,
+        UUID correlationId,
+        AIRepairAssessmentCompletedData data
 ) {
-    public static final String EVENT_TYPE = "AIRepairAssessmentCompleted";
+    public static final String EVENT_NAME = "AIRepairAssessmentCompleted";
+    public static final String PRODUCER = "fixforward-ai-service";
     public static final int SCHEMA_VERSION = 1;
 }

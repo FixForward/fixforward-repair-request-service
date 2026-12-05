@@ -26,14 +26,16 @@ The Repair Request Service currently includes:
 - Prevention of repair request persistence when Product Service or Document Service verification fails.
 - Persisted request lifecycle statuses with enforced transition rules.
 - Customer-scoped history list and detail APIs, with ownership checked against the verified JWT.
-- A successful AI assessment is required before a repair request can become matchable.
+- A successful AI assessment is required before a request can enter READY_FOR_MATCHING; actual matching also depends on the still-pending field sources documented in docs/EVENTS.md.
 - RabbitMQ connection settings, a durable topic exchange, JSON message conversion, and `RepairRequestSubmitted` v1 publishing after request persistence.
-- A durable consumer queue for `AIRepairAssessmentCompleted` v1. Successful completion advances pending requests to `READY_FOR_MATCHING`.
-- A durable consumer queue for `AIRepairAssessmentFailed` v1. Retryable failures move pending requests to `RETRYING`; exhausted/non-retryable failures move them to `FAILED`.
+- One durable consumer queue for canonical AI completion and terminal-failure events. Successful completion advances eligible requests to READY_FOR_MATCHING; terminal failure advances them to FAILED.
+- Database-backed inbox deduplication for AI event deliveries.
+- A transactional outbox publisher for the matching-readiness event after a request becomes ready.
+- An ID-only readiness event until sources and transport for category, skills/fault, location, appointment time, and duration are agreed.
 
 The Repair Request Service owns its database. Product, customer, and document identifiers remain external UUID references. The service does not access another service's database or introduce cross-service foreign keys.
 
-The service declares the durable `fixforward.events` topic exchange, publishes `RepairRequestSubmitted` with routing key `repair-request.submitted.v1`, and consumes the AI assessment completion and failure events from its own durable queues. See [Event Contract](docs/EVENTS.md) for the event names, routes, payloads, and status behavior. AI Service must publish both events using that contract and owns its retry/backoff policy.
+The service declares the shared events exchange, publishes RepairRequestSubmitted, and consumes AI completion and terminal-failure events from its own durable queue. When a request becomes ready, a database outbox publishes RepairRequestReadyForMatching. See Event Contract (docs/EVENTS.md) for routes, delivery behavior, and the matching-data limitation. AI Service owns its retry/backoff policy.
 
 ## Service responsibilities
 
@@ -94,7 +96,7 @@ For a plain-language explanation of how the implementation works and how to run 
 
 The service includes a multi-stage `Dockerfile`, a local `compose.yaml`, and a GitHub Actions workflow at `.github/workflows/ci.yml`. The compose stack starts this service with its own PostgreSQL database and RabbitMQ. Product Service and Document Service remain separate dependencies and must be running on the host for request-creation checks.
 
-If you do not already have a `.env`, copy `.env.example` and set a local database password and a Base64-encoded JWT secret of at least 32 bytes. Then start the stack:
+If you do not already have a `.env`, copy `.env.example` and set a local database password, a local RabbitMQ password, and a Base64-encoded JWT secret of at least 32 bytes. The example uses a dedicated repair_request_service broker username instead of RabbitMQ guest. Then start the stack:
 
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
@@ -121,6 +123,8 @@ Flyway manages the database schema:
 | V1 | Initial repair request and fault details schema |
 | V2 | Additional repair request database constraints and indexes |
 | V3 | Repair request attachment UUID reference table |
+| V4 | Repair request status lifecycle |
+| V5 | AI event deduplication inbox and matching readiness outbox |
 
 The `repair_request_attachments` table references `repair_requests` through a local foreign key. It deliberately does not have a foreign key to Document Service data.
 
@@ -139,13 +143,15 @@ Hibernate validates the schema. Flyway remains the schema owner.
 
 ## RabbitMQ configuration
 
-The service reads RabbitMQ host, port, username, and password from `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, and `RABBITMQ_PASSWORD`. The local Compose file starts RabbitMQ with the service and PostgreSQL:
+The service reads RabbitMQ host, port, username, and password from `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, and `RABBITMQ_PASSWORD`. Local Compose creates a dedicated repair_request_service account so the container does not try to use RabbitMQ guest from another container. For shared environments, have the broker administrator provide a unique service account with only the permissions this service needs.
 
 ```powershell
 docker compose up --detach rabbitmq
 ```
 
 The service enables correlated publisher confirms, returned-message reporting, and mandatory routing. The JSON event is published after the repair request transaction commits. Queues and bindings belong to the receiving service, which should declare and bind its queue to the agreed event exchange and routing key.
+
+If this machine already has a RabbitMQ data volume from an older setup, RabbitMQ keeps the user that was created when that volume was first initialized. Changing the username in .env does not create a new user in that existing volume. To keep the saved broker data, open the RabbitMQ management page, sign in with the current broker account, and add the repair_request_service user under Admin > Users, then grant it permission on the local default virtual host (/). For a brand-new local broker, Compose creates the account from .env automatically. Do not delete the volume unless you intend to remove its local RabbitMQ data.
 
 ## Local configuration
 

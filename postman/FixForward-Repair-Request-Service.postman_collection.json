@@ -1,4 +1,4 @@
-﻿{
+{
     "info":  {
                  "_postman_id":  "1a6bf57a-f842-4026-bcd3-5684c61e8c06",
                  "name":  "FixForward - Repair Request Service",
@@ -740,8 +740,9 @@
                                                         "script":  {
                                                                        "type":  "text/javascript",
                                                                        "exec":  [
-                                                                                    "const event = { eventId: pm.variables.replaceIn(\"{{$guid}}\"), eventType: \"AIRepairAssessmentCompleted\", schemaVersion: 1, occurredAt: new Date().toISOString(), repairRequestId: pm.environment.get(\"repairRequestId\"), assessmentId: pm.variables.replaceIn(\"{{$guid}}\") };",
-                                                                                    "pm.variables.set(\"rabbitPublishBody\", JSON.stringify({ properties: { content_type: \"application/json\" }, routing_key: \"ai-repair-assessment.completed.v1\", payload_encoding: \"string\", payload: JSON.stringify(event) }));"
+                                                                                    "const repairRequestId = pm.environment.get(\"repairRequestId\");",
+                                                                                    "const event = { eventId: pm.variables.replaceIn(\"{{$guid}}\"), eventName: \"AIRepairAssessmentCompleted\", schemaVersion: 1, occurredAt: new Date().toISOString(), producer: \"fixforward-ai-service\", correlationId: repairRequestId, data: { repairRequestId, aiTaskId: pm.variables.replaceIn(\"{{$guid}}\"), assessmentId: pm.variables.replaceIn(\"{{$guid}}\"), assessmentSchemaVersion: \"1\", assessment: {} } };",
+                                                                                    "pm.variables.set(\"rabbitPublishBody\", JSON.stringify({ properties: { content_type: \"application/json\" }, routing_key: \"ai.repair-assessment.completed.v1\", payload_encoding: \"string\", payload: JSON.stringify(event) }));"
                                                                                 ]
                                                                    }
                                                     },
