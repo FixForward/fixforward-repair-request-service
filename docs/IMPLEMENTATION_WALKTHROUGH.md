@@ -38,7 +38,7 @@ The statuses mean:
 |---|---|
 | `PENDING` | The request is saved and the AI assessment is not finished. |
 | `RETRYING` | AI Service is retrying internally; intermediate retry updates are not sent as terminal failure events. |
-| `READY_FOR_MATCHING` | AI Service reported success; provider matching may begin. |
+| `READY_FOR_MATCHING` | AI Service reported success and the readiness event can be sent; matching waits until its required data sources are agreed and available. |
 | `MATCHED` | A provider has been matched. |
 | `FAILED` | The AI assessment failed permanently or ran out of attempts. |
 | `CANCELLED` | The request was cancelled. |

@@ -26,7 +26,7 @@ The Repair Request Service currently includes:
 - Prevention of repair request persistence when Product Service or Document Service verification fails.
 - Persisted request lifecycle statuses with enforced transition rules.
 - Customer-scoped history list and detail APIs, with ownership checked against the verified JWT.
-- A successful AI assessment is required before a repair request can become matchable.
+- A successful AI assessment is required before a request can enter READY_FOR_MATCHING; actual matching also depends on the still-pending field sources documented in docs/EVENTS.md.
 - RabbitMQ connection settings, a durable topic exchange, JSON message conversion, and `RepairRequestSubmitted` v1 publishing after request persistence.
 - One durable consumer queue for canonical AI completion and terminal-failure events. Successful completion advances eligible requests to READY_FOR_MATCHING; terminal failure advances them to FAILED.
 - Database-backed inbox deduplication for AI event deliveries.
