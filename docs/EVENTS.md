@@ -69,3 +69,19 @@ The common JSON envelope is `eventId` (UUID), `eventName`, `schemaVersion` (inte
 - Consumer retries and DLQ handling belong to Repair Request Service and its infrastructure.
 
 See the canonical Infrastructure contract for full JSON examples, compatibility rules and ownership boundaries.
+
+## Matching readiness event — R3.4
+
+After a valid AI completion event is processed, this service changes the request to READY_FOR_MATCHING and stores a RepairRequestReadyForMatching v1 event in its database in the same transaction. A background publisher sends the stored event to RabbitMQ only after that transaction commits.
+
+| Setting | Value |
+|---|---|
+| Exchange | fixforward.events (durable topic) |
+| Event type | RepairRequestReadyForMatching |
+| Schema version | 1 |
+| Routing key | repair-request.ready-for-matching.v1 |
+| Matching Service queue | matching-service.repair-request-ready-for-matching.v1 |
+
+The agreed event body contains eventId, eventType, schemaVersion, occurredAt, repairRequestId, and assessmentId. It intentionally does not contain category, fault/skill, location, appointment time, or duration yet. The sources and approved transport for those values have not been confirmed, so consumers must not guess them or load them through another service's database. Matching must wait for that separate data contract before it attempts a full provider match.
+
+The publisher uses persistent JSON, publisher confirms, and mandatory routing. It keeps an event in the outbox until RabbitMQ confirms it was accepted and routed, and retries temporary failures with a capped delay. A crash after broker acceptance but before the database records confirmation can cause the same event to be delivered again; consumers must deduplicate by eventId. The stable event ID lets the consumer safely handle this at-least-once delivery.

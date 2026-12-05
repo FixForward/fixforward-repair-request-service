@@ -16,7 +16,7 @@ public class AIRepairAssessmentCompletedListener {
         this.assessmentService = assessmentService;
     }
 
-    @RabbitListener(queues = RabbitMqConfiguration.AI_ASSESSMENT_COMPLETED_QUEUE)
+    @RabbitListener(queues = RabbitMqConfiguration.AI_ASSESSMENT_QUEUE)
     public void handle(AIRepairAssessmentCompletedEvent event) {
         validate(event);
         assessmentService.markAssessmentCompleted(event);
@@ -25,14 +25,21 @@ public class AIRepairAssessmentCompletedListener {
     private void validate(AIRepairAssessmentCompletedEvent event) {
         if (event == null
                 || event.eventId() == null
-                || !AIRepairAssessmentCompletedEvent.EVENT_TYPE.equals(event.eventType())
+                || !AIRepairAssessmentCompletedEvent.EVENT_NAME.equals(event.eventName())
                 || event.schemaVersion() != AIRepairAssessmentCompletedEvent.SCHEMA_VERSION
                 || event.occurredAt() == null
-                || event.repairRequestId() == null
-                || event.assessmentId() == null) {
+                || !AIRepairAssessmentCompletedEvent.PRODUCER.equals(event.producer())
+                || event.correlationId() == null
+                || event.data() == null
+                || event.data().repairRequestId() == null
+                || !event.correlationId().equals(event.data().repairRequestId())
+                || event.data().aiTaskId() == null
+                || event.data().assessmentId() == null
+                || !"1".equals(event.data().assessmentSchemaVersion())
+                || event.data().assessment() == null
+                || !event.data().assessment().isObject()) {
             throw new IllegalArgumentException(
-                    "AIRepairAssessmentCompleted event is missing required v1 fields"
-            );
+                    "AIRepairAssessmentCompleted v1 envelope or data is invalid");
         }
     }
 }
