@@ -151,6 +151,8 @@ docker compose up --detach rabbitmq
 
 The service enables correlated publisher confirms, returned-message reporting, and mandatory routing. The JSON event is published after the repair request transaction commits. Queues and bindings belong to the receiving service, which should declare and bind its queue to the agreed event exchange and routing key.
 
+If this machine already has a RabbitMQ data volume from an older setup, RabbitMQ keeps the user that was created when that volume was first initialized. Changing the username in .env does not create a new user in that existing volume. To keep the saved broker data, open the RabbitMQ management page, sign in with the current broker account, and add the repair_request_service user under Admin > Users, then grant it permission on the local default virtual host (/). For a brand-new local broker, Compose creates the account from .env automatically. Do not delete the volume unless you intend to remove its local RabbitMQ data.
+
 ## Local configuration
 
 If you do not already have a local `.env` file, create one from the tracked example. Then edit the local values:
