@@ -3,6 +3,7 @@ package com.fixforward.repairrequest.config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -19,6 +20,7 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /** Validates Identity-issued RS256 machine tokens independently of customer HS256 JWTs. */
 @Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(prefix = "fixforward.oauth2", name = "enabled", havingValue = "true")
 public class ServiceClientSecurityConfig {
 
     @Bean
