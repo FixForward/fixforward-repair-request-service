@@ -32,7 +32,8 @@ public class RepairRequestMatchingSnapshotService {
                     HttpStatus.CONFLICT, "REPAIR_REQUEST_NOT_READY_FOR_MATCHING");
         }
 
-        if (request.getAssessmentId() == null
+        if (request.getCustomerId() == null
+                || request.getAssessmentId() == null
                 || request.getProductCategoryId() == null
                 || blank(request.getServiceCity())
                 || blank(request.getServiceState())
@@ -46,6 +47,7 @@ public class RepairRequestMatchingSnapshotService {
 
         return new MatchingSnapshotResponse(
                 request.getId(),
+                request.getCustomerId(),
                 request.getStatus().name(),
                 request.getAssessmentId(),
                 request.getProductId(),
