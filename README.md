@@ -31,11 +31,15 @@ The Repair Request Service currently includes:
 - One durable consumer queue for canonical AI completion and terminal-failure events. Successful completion advances eligible requests to READY_FOR_MATCHING; terminal failure advances them to FAILED.
 - Database-backed inbox deduplication for AI event deliveries.
 - A transactional outbox publisher for the matching-readiness event after a request becomes ready.
-- An ID-only readiness event until sources and transport for category, skills/fault, location, appointment time, and duration are agreed.
+- An ID-only readiness event followed by an authenticated internal matching snapshot that supplies authoritative matching facts and the persisted customer owner ID.
 
 The Repair Request Service owns its database. Product, customer, and document identifiers remain external UUID references. The service does not access another service's database or introduce cross-service foreign keys.
 
 The service declares the shared events exchange, publishes RepairRequestSubmitted, and consumes AI completion and terminal-failure events from its own durable queue. When a request becomes ready, a database outbox publishes RepairRequestReadyForMatching. See Event Contract (docs/EVENTS.md) for routes, delivery behavior, and the matching-data limitation. AI Service owns its retry/backoff policy.
+
+## Matching snapshot contract
+
+`GET /internal/v1/repair-requests/{repairRequestId}/matching-snapshot` is restricted to the `matching.read` scope. It returns `customerId` from the persisted repair request alongside the authoritative matching facts. The RabbitMQ readiness event remains unchanged and does not carry customer ownership. Matching Service must persist the snapshot owner with its result and enforce customer access using the verified Identity JWT `userId` claim. The owner ID is not accepted from a public request parameter or inferred from a repair-request UUID.
 
 ## Service responsibilities
 
