@@ -17,82 +17,66 @@ import com.fixforward.repairrequest.repository.RepairRequestRepository;
 
 @Service
 public class RepairRequestService {
-
     private final RepairRequestRepository repairRequestRepository;
 
-    public RepairRequestService(
-            RepairRequestRepository repairRequestRepository) {
-
+    public RepairRequestService(RepairRequestRepository repairRequestRepository) {
         this.repairRequestRepository = repairRequestRepository;
     }
 
     @Transactional
     public RepairRequestResponse createRepairRequest(
-            UUID customerId,
-            CreateRepairRequestRequest request) {
+            UUID customerId, CreateRepairRequestRequest request) {
+        return createRepairRequest(customerId, request, null);
+    }
 
-        RepairRequest repairRequest = new RepairRequest(
-                customerId,
-                request.getProductId()
-        );
+    @Transactional
+    public RepairRequestResponse createRepairRequest(
+            UUID customerId,
+            CreateRepairRequestRequest request,
+            UUID productCategoryId) {
+        RepairRequest repairRequest = new RepairRequest(customerId, request.getProductId());
+        repairRequest.setProductCategoryId(productCategoryId);
+
+        if (request.getServiceLocation() != null) {
+            var location = request.getServiceLocation();
+            repairRequest.setServiceLocation(
+                    location.city(), location.state(), location.postalCode(), location.country());
+        }
 
         FaultDetails faultDetails = new FaultDetails(
                 request.getFaultDetails().getFaultDescription(),
                 request.getFaultDetails().getErrorCode(),
-                request.getFaultDetails().getAdditionalInformation()
-        );
-
+                request.getFaultDetails().getAdditionalInformation());
         repairRequest.setFaultDetails(faultDetails);
+        repairRequest.setAttachmentDocumentIds(request.getAttachmentDocumentIds());
 
-        repairRequest.setAttachmentDocumentIds(
-                request.getAttachmentDocumentIds()
-        );
-
-        RepairRequest savedRequest =
-                repairRequestRepository.saveAndFlush(repairRequest);
-
+        RepairRequest savedRequest = repairRequestRepository.saveAndFlush(repairRequest);
         return RepairRequestResponse.from(savedRequest);
     }
 
     @Transactional(readOnly = true)
     public List<RepairRequestResponse> getCustomerRepairRequests(UUID customerId) {
-        return repairRequestRepository
-                .findAllByCustomerIdOrderByCreatedAtDesc(customerId)
-                .stream()
-                .map(RepairRequestResponse::from)
-                .toList();
+        return repairRequestRepository.findAllByCustomerIdOrderByCreatedAtDesc(customerId)
+                .stream().map(RepairRequestResponse::from).toList();
     }
 
     @Transactional(readOnly = true)
     public RepairRequestResponse getCustomerRepairRequest(
-            UUID customerId,
-            UUID repairRequestId) {
+            UUID customerId, UUID repairRequestId) {
         RepairRequest repairRequest = repairRequestRepository
                 .findByIdAndCustomerId(repairRequestId, customerId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Repair request not found"
-                ));
+                        HttpStatus.NOT_FOUND, "Repair request not found"));
         return RepairRequestResponse.from(repairRequest);
     }
 
     @Transactional
     public RepairRequestResponse updateStatus(
-            UUID repairRequestId,
-            RepairRequestStatus newStatus) {
-
-        RepairRequest repairRequest = repairRequestRepository
-                .findById(repairRequestId)
+            UUID repairRequestId, RepairRequestStatus newStatus) {
+        RepairRequest repairRequest = repairRequestRepository.findById(repairRequestId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Repair request not found"
-                ));
-
+                        HttpStatus.NOT_FOUND, "Repair request not found"));
         repairRequest.transitionTo(newStatus);
-
-        RepairRequest savedRequest =
-                repairRequestRepository.saveAndFlush(repairRequest);
-
-        return RepairRequestResponse.from(savedRequest);
+        return RepairRequestResponse.from(repairRequestRepository.saveAndFlush(repairRequest));
     }
 }

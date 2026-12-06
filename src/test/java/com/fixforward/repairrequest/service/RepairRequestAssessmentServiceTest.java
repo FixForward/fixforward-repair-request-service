@@ -31,15 +31,9 @@ import com.fixforward.repairrequest.repository.RepairRequestEventOutboxRepositor
 import com.fixforward.repairrequest.repository.RepairRequestRepository;
 
 class RepairRequestAssessmentServiceTest {
-
-    @Mock
-    private RepairRequestRepository repository;
-
-    @Mock
-    private RepairRequestEventInboxRepository inboxRepository;
-
-    @Mock
-    private RepairRequestEventOutboxRepository outboxRepository;
+    @Mock private RepairRequestRepository repository;
+    @Mock private RepairRequestEventInboxRepository inboxRepository;
+    @Mock private RepairRequestEventOutboxRepository outboxRepository;
 
     private RepairRequestAssessmentService service;
     private ObjectMapper objectMapper;
@@ -53,7 +47,7 @@ class RepairRequestAssessmentServiceTest {
     }
 
     @Test
-    void successfulAssessmentPersistsReadinessAndOutboxEventAtomically() throws Exception {
+    void successfulAssessmentPersistsMatchingHintsReadinessAndOutboxAtomically() throws Exception {
         UUID id = UUID.randomUUID();
         RepairRequest request = request(id);
         when(repository.findById(id)).thenReturn(Optional.of(request));
@@ -61,6 +55,10 @@ class RepairRequestAssessmentServiceTest {
         service.markAssessmentCompleted(completedEvent(id));
 
         assertThat(request.getStatus()).isEqualTo(RepairRequestStatus.READY_FOR_MATCHING);
+        assertThat(request.getAssessmentId()).isNotNull();
+        assertThat(request.getFaultCategory()).isEqualTo("DRAINAGE");
+        assertThat(request.getRequiredSkills())
+                .containsExactly("washing-machine-repair", "drainage");
         verify(repository).saveAndFlush(request);
         verify(inboxRepository).saveAndFlush(any(RepairRequestEventInboxEntry.class));
         verify(outboxRepository).saveAndFlush(any(RepairRequestEventOutboxEntry.class));
@@ -83,7 +81,6 @@ class RepairRequestAssessmentServiceTest {
         RepairRequest pending = request(UUID.randomUUID());
         assertThatThrownBy(() -> pending.transitionTo(RepairRequestStatus.READY_FOR_MATCHING))
                 .isInstanceOf(RuntimeException.class);
-
         RepairRequest retrying = request(UUID.randomUUID());
         retrying.transitionTo(RepairRequestStatus.RETRYING);
         assertThatThrownBy(() -> retrying.transitionTo(RepairRequestStatus.READY_FOR_MATCHING))
@@ -109,7 +106,6 @@ class RepairRequestAssessmentServiceTest {
         RepairRequest pending = request(UUID.randomUUID());
         assertThatThrownBy(() -> pending.transitionTo(RepairRequestStatus.MATCHED))
                 .isInstanceOf(RuntimeException.class);
-
         RepairRequest ready = request(UUID.randomUUID());
         ready.markAssessmentCompleted();
         ready.transitionTo(RepairRequestStatus.MATCHED);
@@ -129,7 +125,13 @@ class RepairRequestAssessmentServiceTest {
                 AIRepairAssessmentCompletedEvent.PRODUCER,
                 id,
                 new AIRepairAssessmentCompletedData(
-                        id, UUID.randomUUID(), UUID.randomUUID(), "1", objectMapper.readTree("{}")));
+                        id, UUID.randomUUID(), UUID.randomUUID(), "1",
+                        objectMapper.readTree("""
+                                {
+                                  "faultCategory": "DRAINAGE",
+                                  "requiredSkills": ["washing-machine-repair", "drainage"]
+                                }
+                                """)));
     }
 
     private AIRepairAssessmentFailedEvent failedEvent(UUID id) {

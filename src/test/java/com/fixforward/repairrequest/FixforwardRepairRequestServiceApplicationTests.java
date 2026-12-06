@@ -3,9 +3,11 @@ package com.fixforward.repairrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -28,6 +30,7 @@ import jakarta.persistence.EntityManager;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -50,6 +53,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 
+import com.fixforward.repairrequest.client.ProductOwnershipResponse;
 import com.fixforward.repairrequest.client.ProductServiceClient;
 import com.fixforward.repairrequest.entity.FaultDetails;
 import com.fixforward.repairrequest.entity.RepairRequest;
@@ -136,6 +140,14 @@ class FixforwardRepairRequestServiceApplicationTests {
         );
     }
 
+    @BeforeEach
+    void productServiceReturnsOwnedProductWithCategory() {
+        when(productServiceClient.verifyProductOwnership(any(UUID.class), anyString()))
+                .thenAnswer(invocation -> new ProductOwnershipResponse(
+                        invocation.getArgument(0),
+                        UUID.fromString("11111111-1111-4111-8111-111111111111")));
+    }
+
     // =========================================================
     // DATABASE AND FLYWAY TESTS
     // =========================================================
@@ -181,7 +193,7 @@ class FixforwardRepairRequestServiceApplicationTests {
 
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history "
-                        + "WHERE version IN ('1', '2', '3', '4', '5') "
+                        + "WHERE version IN ('1', '2', '3', '4', '5', '6') "
                         + "AND success = TRUE ORDER BY installed_rank",
                 String.class
         );
@@ -195,10 +207,11 @@ class FixforwardRepairRequestServiceApplicationTests {
                 String.class
         );
 
-        assertThat(versions).containsExactly("1", "2", "3", "4", "5");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5", "6");
 
         assertThat(applicationTables)
-                .contains("fault_details", "repair_requests", "repair_request_event_inbox", "repair_request_event_outbox");
+                .contains("fault_details", "repair_requests", "repair_request_event_inbox",
+                        "repair_request_event_outbox", "repair_request_required_skills");
 
         Integer externalForeignKeyCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM pg_constraint c "
