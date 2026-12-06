@@ -72,7 +72,7 @@ class AIRepairAssessmentEventDispatcherRabbitMqIntegrationTest {
                 RabbitMqConfiguration.EVENTS_EXCHANGE,
                 RabbitMqConfiguration.AI_ASSESSMENT_COMPLETED_ROUTING_KEY,
                 null));
-        RABBIT_ADMIN.declareBinding(new Binding(
+        rabbitAdmin.declareBinding(new Binding(
                 QUEUE,
                 DestinationType.QUEUE,
                 RabbitMqConfiguration.EVENTS_EXCHANGE,
@@ -149,7 +149,7 @@ class AIRepairAssessmentEventDispatcherRabbitMqIntegrationTest {
                 RabbitMqConfiguration.AI_ASSESSMENT_FAILED_ROUTING_KEY,
                 objectMapper.writeValueAsString(expected));
 
-        Message received = RABBIT_TEMPLATE.receive(QUEUE, 5_000);
+        Message received = rabbitTemplate.receive(QUEUE, 5_000);
         assertThat(received).isNotNull();
 
         dispatcher.handle(received);
