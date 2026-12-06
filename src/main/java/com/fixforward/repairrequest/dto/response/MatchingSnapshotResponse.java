@@ -5,6 +5,7 @@ import java.util.UUID;
 
 public record MatchingSnapshotResponse(
         UUID repairRequestId,
+        UUID customerId,
         String status,
         UUID assessmentId,
         UUID productId,
