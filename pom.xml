@@ -74,6 +74,7 @@
         <dependency>
             <groupId>tools.jackson.datatype</groupId>
             <artifactId>jackson-datatype-jsr310</artifactId>
+            <version>3.0.3</version>
             <scope>test</scope>
         </dependency>
 
