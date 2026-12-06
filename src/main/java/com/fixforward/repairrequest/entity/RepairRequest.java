@@ -29,21 +29,11 @@ import jakarta.persistence.UniqueConstraint;
 import com.fixforward.repairrequest.exception.InvalidRepairRequestStatusTransitionException;
 
 @Entity
-@Table(
-    name = "repair_requests",
-    indexes = {
-        @Index(
-                name = "idx_repair_requests_customer_id",
-                columnList = "customer_id"
-        ),
-        @Index(
-                name = "idx_repair_requests_product_id",
-                columnList = "product_id"
-        )
-    }
-)
+@Table(name = "repair_requests", indexes = {
+        @Index(name = "idx_repair_requests_customer_id", columnList = "customer_id"),
+        @Index(name = "idx_repair_requests_product_id", columnList = "product_id")
+})
 public class RepairRequest {
-
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -54,38 +44,49 @@ public class RepairRequest {
     @Column(name = "product_id", nullable = false, updatable = false)
     private UUID productId;
 
+    @Column(name = "product_category_id")
+    private UUID productCategoryId;
+
+    @Column(name = "service_city", length = 100)
+    private String serviceCity;
+
+    @Column(name = "service_state", length = 100)
+    private String serviceState;
+
+    @Column(name = "service_postal_code", length = 20)
+    private String servicePostalCode;
+
+    @Column(name = "service_country", length = 2)
+    private String serviceCountry;
+
+    @Column(name = "assessment_id")
+    private UUID assessmentId;
+
+    @Column(name = "fault_category", length = 100)
+    private String faultCategory;
+
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "repair_request_required_skills",
+            joinColumns = @JoinColumn(name = "repair_request_id", nullable = false,
+                    foreignKey = @ForeignKey(name = "fk_repair_request_required_skills_request")))
+    @Column(name = "skill_name", nullable = false, length = 100)
+    @OrderColumn(name = "skill_order")
+    private List<String> requiredSkills = new ArrayList<>();
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 32)
     private RepairRequestStatus status = RepairRequestStatus.PENDING;
 
-    @OneToOne(
-        mappedBy = "repairRequest",
-        fetch = FetchType.LAZY,
-        cascade = CascadeType.ALL,
-        orphanRemoval = true
-    )
+    @OneToOne(mappedBy = "repairRequest", fetch = FetchType.LAZY,
+            cascade = CascadeType.ALL, orphanRemoval = true)
     private FaultDetails faultDetails;
 
     @ElementCollection(fetch = FetchType.LAZY)
-    @CollectionTable(
-        name = "repair_request_attachments",
-        joinColumns = @JoinColumn(
-            name = "repair_request_id",
-            nullable = false,
-            foreignKey = @ForeignKey(
-                name = "fk_repair_request_attachments_repair_request"
-            )
-        ),
-        uniqueConstraints = {
-            @UniqueConstraint(
-                name = "uk_repair_request_attachment_document",
-                columnNames = {
-                    "repair_request_id",
-                    "document_id"
-                }
-            )
-        }
-    )
+    @CollectionTable(name = "repair_request_attachments",
+            joinColumns = @JoinColumn(name = "repair_request_id", nullable = false,
+                    foreignKey = @ForeignKey(name = "fk_repair_request_attachments_repair_request")),
+            uniqueConstraints = @UniqueConstraint(name = "uk_repair_request_attachment_document",
+                    columnNames = {"repair_request_id", "document_id"}))
     @Column(name = "document_id", nullable = false)
     @OrderColumn(name = "attachment_order")
     private List<UUID> attachmentDocumentIds = new ArrayList<>();
@@ -96,8 +97,7 @@ public class RepairRequest {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    public RepairRequest() {
-    }
+    public RepairRequest() {}
 
     public RepairRequest(UUID customerId, UUID productId) {
         this.customerId = customerId;
@@ -106,97 +106,75 @@ public class RepairRequest {
 
     @PrePersist
     protected void onCreate() {
-
         LocalDateTime now = LocalDateTime.now();
-
-        if (createdAt == null) {
-            createdAt = now;
-        }
-
+        if (createdAt == null) createdAt = now;
         updatedAt = now;
     }
 
     @PreUpdate
-    protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
+    protected void onUpdate() { updatedAt = LocalDateTime.now(); }
+
+    public void setProductCategoryId(UUID productCategoryId) {
+        this.productCategoryId = productCategoryId;
     }
 
-    public UUID getId() {
-        return id;
+    public void setServiceLocation(String city, String state, String postalCode, String country) {
+        this.serviceCity = city;
+        this.serviceState = state;
+        this.servicePostalCode = postalCode;
+        this.serviceCountry = country;
     }
 
-    public UUID getCustomerId() {
-        return customerId;
+    public void recordAssessment(UUID assessmentId, String faultCategory, List<String> requiredSkills) {
+        this.assessmentId = assessmentId;
+        this.faultCategory = faultCategory;
+        this.requiredSkills.clear();
+        if (requiredSkills != null) this.requiredSkills.addAll(requiredSkills);
     }
 
-    public UUID getProductId() {
-        return productId;
-    }
-
-    public RepairRequestStatus getStatus() {
-        return status;
-    }
+    public UUID getId() { return id; }
+    public UUID getCustomerId() { return customerId; }
+    public UUID getProductId() { return productId; }
+    public UUID getProductCategoryId() { return productCategoryId; }
+    public String getServiceCity() { return serviceCity; }
+    public String getServiceState() { return serviceState; }
+    public String getServicePostalCode() { return servicePostalCode; }
+    public String getServiceCountry() { return serviceCountry; }
+    public UUID getAssessmentId() { return assessmentId; }
+    public String getFaultCategory() { return faultCategory; }
+    public List<String> getRequiredSkills() { return requiredSkills; }
+    public RepairRequestStatus getStatus() { return status; }
 
     public void transitionTo(RepairRequestStatus nextStatus) {
-
-        if (status == nextStatus) {
-            return;
-        }
-
+        if (status == nextStatus) return;
         if (!status.canTransitionTo(nextStatus)) {
-            throw new InvalidRepairRequestStatusTransitionException(
-                    status,
-                    nextStatus
-            );
+            throw new InvalidRepairRequestStatusTransitionException(status, nextStatus);
         }
-
         status = nextStatus;
     }
 
-    /** Only the successful AI assessment flow may make a request matchable. */
     public void markAssessmentCompleted() {
-        if (status != RepairRequestStatus.PENDING
-                && status != RepairRequestStatus.RETRYING) {
+        if (status != RepairRequestStatus.PENDING && status != RepairRequestStatus.RETRYING) {
             throw new InvalidRepairRequestStatusTransitionException(
-                    status,
-                    RepairRequestStatus.READY_FOR_MATCHING
-            );
+                    status, RepairRequestStatus.READY_FOR_MATCHING);
         }
         status = RepairRequestStatus.READY_FOR_MATCHING;
     }
 
-    public FaultDetails getFaultDetails() {
-        return faultDetails;
-    }
+    public FaultDetails getFaultDetails() { return faultDetails; }
 
     public void setFaultDetails(FaultDetails faultDetails) {
-
         this.faultDetails = faultDetails;
-
-        if (faultDetails != null) {
-            faultDetails.attachTo(this);
-        }
+        if (faultDetails != null) faultDetails.attachTo(this);
     }
 
-    public List<UUID> getAttachmentDocumentIds() {
-        return attachmentDocumentIds;
-    }
+    public List<UUID> getAttachmentDocumentIds() { return attachmentDocumentIds; }
 
-    public void setAttachmentDocumentIds(
-            List<UUID> attachmentDocumentIds) {
-
+    public void setAttachmentDocumentIds(List<UUID> attachmentDocumentIds) {
         this.attachmentDocumentIds.clear();
-
-        if (attachmentDocumentIds != null) {
-            this.attachmentDocumentIds.addAll(attachmentDocumentIds);
-        }
+        if (attachmentDocumentIds != null) this.attachmentDocumentIds.addAll(attachmentDocumentIds);
     }
 
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
-    }
-
-    public LocalDateTime getUpdatedAt() {
-        return updatedAt;
-    }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
 }

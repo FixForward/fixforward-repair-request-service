@@ -1,0 +1,20 @@
+package com.fixforward.repairrequest.dto.response;
+
+import java.util.List;
+import java.util.UUID;
+
+public record MatchingSnapshotResponse(
+        UUID repairRequestId,
+        String status,
+        UUID assessmentId,
+        UUID productId,
+        UUID productCategoryId,
+        String faultCategory,
+        List<String> requiredSkills,
+        ServiceLocation serviceLocation,
+        int snapshotVersion) {
+
+    public record ServiceLocation(
+            String city, String state, String postalCode, String country) {
+    }
+}

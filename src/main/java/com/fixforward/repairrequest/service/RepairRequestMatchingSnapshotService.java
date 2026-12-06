@@ -1,0 +1,66 @@
+package com.fixforward.repairrequest.service;
+
+import com.fixforward.repairrequest.dto.response.MatchingSnapshotResponse;
+import com.fixforward.repairrequest.entity.RepairRequest;
+import com.fixforward.repairrequest.entity.RepairRequestStatus;
+import com.fixforward.repairrequest.repository.RepairRequestRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class RepairRequestMatchingSnapshotService {
+    private final RepairRequestRepository repairRequestRepository;
+
+    public RepairRequestMatchingSnapshotService(
+            RepairRequestRepository repairRequestRepository) {
+        this.repairRequestRepository = repairRequestRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public MatchingSnapshotResponse getSnapshot(UUID repairRequestId) {
+        RepairRequest request = repairRequestRepository.findById(repairRequestId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "REPAIR_REQUEST_NOT_FOUND"));
+
+        if (request.getStatus() != RepairRequestStatus.READY_FOR_MATCHING) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "REPAIR_REQUEST_NOT_READY_FOR_MATCHING");
+        }
+
+        if (request.getAssessmentId() == null
+                || request.getProductCategoryId() == null
+                || blank(request.getServiceCity())
+                || blank(request.getServiceState())
+                || blank(request.getServiceCountry())
+                || blank(request.getFaultCategory())
+                || request.getRequiredSkills() == null
+                || request.getRequiredSkills().isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "MATCHING_SNAPSHOT_INCOMPLETE");
+        }
+
+        return new MatchingSnapshotResponse(
+                request.getId(),
+                request.getStatus().name(),
+                request.getAssessmentId(),
+                request.getProductId(),
+                request.getProductCategoryId(),
+                request.getFaultCategory(),
+                List.copyOf(request.getRequiredSkills()),
+                new MatchingSnapshotResponse.ServiceLocation(
+                        request.getServiceCity(),
+                        request.getServiceState(),
+                        request.getServicePostalCode(),
+                        request.getServiceCountry()),
+                1);
+    }
+
+    private boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+}

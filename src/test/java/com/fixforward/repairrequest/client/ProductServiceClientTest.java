@@ -61,9 +61,10 @@ class ProductServiceClientTest {
 
         String responseBody = """
                 {
-                    "id": "%s"
+                    "id": "%s",
+                    "categoryId": "%s"
                 }
-                """.formatted(productId);
+                """.formatted(productId, UUID.randomUUID());
 
         mockServer.expect(
                         requestTo(
