@@ -29,7 +29,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.datatype.jsr310.JavaTimeModule;
 
 import com.fixforward.repairrequest.config.RabbitMqConfiguration;
 
@@ -46,9 +45,7 @@ class AIRepairAssessmentEventDispatcherRabbitMqIntegrationTest {
     private static RabbitAdmin rabbitAdmin;
     private static RabbitTemplate rabbitTemplate;
 
-    private final ObjectMapper objectMapper = JsonMapper.builder()
-            .addModule(new JavaTimeModule())
-            .build();
+    private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
     private AIRepairAssessmentCompletedListener completedListener;
     private AIRepairAssessmentFailedListener failedListener;
