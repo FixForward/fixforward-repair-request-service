@@ -1,0 +1,35 @@
+# Internal Matching Snapshot Contract
+
+This contract supports Matching Service R3.4 and is restricted to trusted service identities.
+
+## Endpoint
+`GET /internal/v1/repair-requests/{repairRequestId}/matching-snapshot`
+
+Required OAuth2 scope: `matching.read`. This endpoint is not a customer-facing API and must not accept an arbitrary caller-supplied customer ID.
+
+## Readiness rules
+- Return 200 only when the persisted repair request status is exactly `READY_FOR_MATCHING`.
+- Return 404 when the repair request does not exist.
+- Return 409 for PENDING, RETRYING, FAILED or any other non-ready state.
+- The assessment ID must correspond to the successful assessment that moved this request to READY_FOR_MATCHING.
+- The endpoint must read committed state and must not mutate the request.
+
+## Response schema v1
+```json
+{
+  "repairRequestId":"uuid",
+  "status":"READY_FOR_MATCHING",
+  "assessmentId":"uuid",
+  "productId":"uuid",
+  "productCategoryId":"uuid",
+  "faultCategory":"string",
+  "requiredSkills":["string"],
+  "serviceLocation":{"city":"string","state":"string","postalCode":"string","country":"IN"},
+  "snapshotVersion":1
+}
+```
+
+Repair Request owns request status, fault description and the service location explicitly captured for the request. Product Service owns product category. The implementation must resolve product category through the existing authorised Product Service integration; it must not derive it from free text. AI output may populate fault category/required skills only after schema validation and persistence as part of the completed assessment. Missing category, location or assessment data returns 409 with a stable error code such as `MATCHING_SNAPSHOT_INCOMPLETE`; Matching Service must fail closed.
+
+## Compatibility
+This is an additive internal API. The existing `RepairRequestReadyForMatching` v1 RabbitMQ event remains unchanged and acts only as a trigger.
