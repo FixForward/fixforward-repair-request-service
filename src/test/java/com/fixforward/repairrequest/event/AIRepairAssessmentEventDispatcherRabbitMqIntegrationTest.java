@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Binding;
@@ -41,9 +42,9 @@ class AIRepairAssessmentEventDispatcherRabbitMqIntegrationTest {
 
     private static final String QUEUE = RabbitMqConfiguration.AI_ASSESSMENT_QUEUE;
 
-    private static final CachingConnectionFactory CONNECTION_FACTORY = connectionFactory();
-    private static final RabbitAdmin RABBIT_ADMIN = new RabbitAdmin(CONNECTION_FACTORY);
-    private static final RabbitTemplate RABBIT_TEMPLATE = new RabbitTemplate(CONNECTION_FACTORY);
+    private static CachingConnectionFactory connectionFactory;
+    private static RabbitAdmin rabbitAdmin;
+    private static RabbitTemplate rabbitTemplate;
 
     private final ObjectMapper objectMapper = JsonMapper.builder()
             .addModule(new JavaTimeModule())
@@ -53,12 +54,19 @@ class AIRepairAssessmentEventDispatcherRabbitMqIntegrationTest {
     private AIRepairAssessmentFailedListener failedListener;
     private AIRepairAssessmentEventDispatcher dispatcher;
 
+    @BeforeAll
+    static void initializeRabbitClients() {
+        connectionFactory = connectionFactory();
+        rabbitAdmin = new RabbitAdmin(connectionFactory);
+        rabbitTemplate = new RabbitTemplate(connectionFactory);
+    }
+
     @BeforeEach
     void setUp() {
-        RABBIT_ADMIN.declareExchange(
+        rabbitAdmin.declareExchange(
                 new TopicExchange(RabbitMqConfiguration.EVENTS_EXCHANGE, true, false));
-        RABBIT_ADMIN.declareQueue(new Queue(QUEUE, true, false, false));
-        RABBIT_ADMIN.declareBinding(new Binding(
+        rabbitAdmin.declareQueue(new Queue(QUEUE, true, false, false));
+        rabbitAdmin.declareBinding(new Binding(
                 QUEUE,
                 DestinationType.QUEUE,
                 RabbitMqConfiguration.EVENTS_EXCHANGE,
@@ -70,7 +78,7 @@ class AIRepairAssessmentEventDispatcherRabbitMqIntegrationTest {
                 RabbitMqConfiguration.EVENTS_EXCHANGE,
                 RabbitMqConfiguration.AI_ASSESSMENT_FAILED_ROUTING_KEY,
                 null));
-        RABBIT_ADMIN.purgeQueue(QUEUE);
+        rabbitAdmin.purgeQueue(QUEUE);
 
         completedListener = mock(AIRepairAssessmentCompletedListener.class);
         failedListener = mock(AIRepairAssessmentFailedListener.class);
@@ -80,7 +88,7 @@ class AIRepairAssessmentEventDispatcherRabbitMqIntegrationTest {
 
     @AfterAll
     static void closeConnectionFactory() {
-        CONNECTION_FACTORY.destroy();
+        connectionFactory.destroy();
     }
 
     @Test
@@ -105,7 +113,7 @@ class AIRepairAssessmentEventDispatcherRabbitMqIntegrationTest {
                 RabbitMqConfiguration.AI_ASSESSMENT_COMPLETED_ROUTING_KEY,
                 objectMapper.writeValueAsString(expected));
 
-        Message received = RABBIT_TEMPLATE.receive(QUEUE, 5_000);
+        Message received = rabbitTemplate.receive(QUEUE, 5_000);
         assertThat(received).isNotNull();
 
         dispatcher.handle(received);
@@ -172,7 +180,7 @@ class AIRepairAssessmentEventDispatcherRabbitMqIntegrationTest {
     private void publish(String routingKey, String json) {
         MessageProperties properties = new MessageProperties();
         properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
-        RABBIT_TEMPLATE.send(
+        rabbitTemplate.send(
                 RabbitMqConfiguration.EVENTS_EXCHANGE,
                 routingKey,
                 new Message(json.getBytes(StandardCharsets.UTF_8), properties));
