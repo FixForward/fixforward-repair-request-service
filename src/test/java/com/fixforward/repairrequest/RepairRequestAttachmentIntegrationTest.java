@@ -1,9 +1,11 @@
 package com.fixforward.repairrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -16,6 +18,7 @@ import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,6 +38,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.fixforward.repairrequest.client.DocumentServiceClient;
+import com.fixforward.repairrequest.client.ProductOwnershipResponse;
 import com.fixforward.repairrequest.client.ProductServiceClient;
 import com.fixforward.repairrequest.event.RepairRequestEventPublisher;
 
@@ -79,6 +83,14 @@ class RepairRequestAttachmentIntegrationTest {
                 "fixforward.jwt.secret",
                 () -> "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
         );
+    }
+
+    @BeforeEach
+    void productServiceReturnsOwnedProductWithCategory() {
+        when(productServiceClient.verifyProductOwnership(any(UUID.class), anyString()))
+                .thenAnswer(invocation -> new ProductOwnershipResponse(
+                        invocation.getArgument(0),
+                        UUID.fromString("11111111-1111-4111-8111-111111111111")));
     }
 
     @Test
