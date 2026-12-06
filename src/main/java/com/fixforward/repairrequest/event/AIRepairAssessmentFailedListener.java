@@ -2,10 +2,8 @@ package com.fixforward.repairrequest.event;
 
 import java.util.Set;
 
-import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
-import com.fixforward.repairrequest.config.RabbitMqConfiguration;
 import com.fixforward.repairrequest.service.RepairRequestAssessmentService;
 
 @Component
@@ -21,7 +19,6 @@ public class AIRepairAssessmentFailedListener {
         this.assessmentService = assessmentService;
     }
 
-    @RabbitListener(queues = RabbitMqConfiguration.AI_ASSESSMENT_QUEUE)
     public void handle(AIRepairAssessmentFailedEvent event) {
         validate(event);
         assessmentService.markAssessmentFailed(event);
