@@ -60,8 +60,9 @@ class RepairRequestMatchingSnapshotServiceTest {
     }
 
     @Test
-    void returnsCompleteAuthoritativeSnapshot() {
+    void returnsCompleteAuthoritativeSnapshotIncludingCustomerOwner() {
         UUID id = UUID.randomUUID();
+        UUID customerId = UUID.randomUUID();
         UUID assessmentId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
@@ -69,6 +70,7 @@ class RepairRequestMatchingSnapshotServiceTest {
 
         when(repository.findById(id)).thenReturn(Optional.of(request));
         when(request.getId()).thenReturn(id);
+        when(request.getCustomerId()).thenReturn(customerId);
         when(request.getStatus()).thenReturn(RepairRequestStatus.READY_FOR_MATCHING);
         when(request.getAssessmentId()).thenReturn(assessmentId);
         when(request.getProductId()).thenReturn(productId);
@@ -83,6 +85,7 @@ class RepairRequestMatchingSnapshotServiceTest {
         var snapshot = service.getSnapshot(id);
 
         assertThat(snapshot.repairRequestId()).isEqualTo(id);
+        assertThat(snapshot.customerId()).isEqualTo(customerId);
         assertThat(snapshot.status()).isEqualTo("READY_FOR_MATCHING");
         assertThat(snapshot.assessmentId()).isEqualTo(assessmentId);
         assertThat(snapshot.productId()).isEqualTo(productId);
