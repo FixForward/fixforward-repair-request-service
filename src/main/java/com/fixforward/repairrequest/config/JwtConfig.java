@@ -40,9 +40,10 @@ public class JwtConfig {
     }
 
     /**
-     * Keeps customer HS256 tokens separate from Identity-issued RS256
-     * machine tokens. The unverified alg header is used only to select
-     * the verifier; the selected decoder still verifies the signature.
+     * Supports legacy HS256 customer tokens and Identity-issued RS256
+     * customer and machine tokens. Unverified JWT metadata selects the
+     * audience-specific verifier only; that verifier still validates the
+     * signature, issuer, expiry and expected audience.
      */
     @Bean
     public JwtDecoder jwtDecoder(
