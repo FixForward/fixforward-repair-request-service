@@ -124,7 +124,7 @@ public class JwtConfig {
                     if (configuredInternalDecoder == null || configuredCustomerRs256Decoder == null) {
                         throw new JwtException("RS256 tokens are disabled");
                     }
-                    // Unverified claims select the audience-specific validator only.
+                    // Unverified claims select the issuer/audience-specific validator only.
                     // The selected decoder still verifies the RS256 signature, issuer and audience.
                     yield (internalServiceToken
                             ? configuredInternalDecoder
