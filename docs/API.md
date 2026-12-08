@@ -344,7 +344,7 @@ The agreed authentication propagation flow is:
 
 1. Identity Service issues the signed JWT.
 2. API Gateway validates the JWT and forwards the original Bearer token.
-3. Repair Request Service independently verifies the JWT signature and expiration.
+3. Repair Request Service independently verifies the JWT signature, Identity issuer, expiration and the appropriate customer or machine audience.
 4. Repair Request Service checks the CUSTOMER role.
 5. Repair Request Service extracts the verified `userId`.
 6. Repair Request Service forwards the same Bearer token to Product Service.
@@ -353,7 +353,7 @@ The agreed authentication propagation flow is:
 9. Document Service independently verifies the JWT and obtains the document owner from `userId`.
 10. Repair Request Service persists the repair request only after all required verification succeeds.
 
-The same configured Base64-encoded `JWT_SECRET` is used for HS256 verification by participating services under the agreed J2.9 contract.
+`JWT_SECRET` is used only for the legacy HS256 compatibility path. Current RS256 customer and machine tokens are validated against the Identity JWKS endpoint and their separate audiences.
 
 ## 12. Database and Service Boundaries
 
@@ -378,7 +378,7 @@ The same configured Base64-encoded `JWT_SECRET` is used for HS256 verification b
 - Spring MVC
 - Spring Security
 - OAuth2 Resource Server
-- JWT / HS256
+- JWT / RS256 with Identity JWKS; legacy HS256 compatibility
 - Spring RestClient
 - Spring Data JPA
 - PostgreSQL
