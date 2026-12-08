@@ -12,7 +12,7 @@ The Repair Request Service currently includes:
 - Spring Data JPA with PostgreSQL.
 - Flyway-managed database migrations.
 - PostgreSQL Testcontainers integration tests.
-- JWT authentication using HS256.
+- JWT authentication using Identity RS256/JWKS for customer and machine tokens, with HS256 retained only for legacy customer-token compatibility.
 - Customer identity derivation from the verified JWT `userId` claim.
 - Customer-role authorization for repair request creation.
 - Customer-scoped repair request history and detail APIs, ordered newest first.
@@ -141,7 +141,8 @@ Hibernate validates the schema. Flyway remains the schema owner.
 - PostgreSQL for local application execution.
 - Product Service running and reachable for repair request creation.
 - Document Service running and reachable when attachments are submitted.
-- A shared Base64-encoded JWT secret configured consistently across participating services.
+- Identity JWKS URL, separate customer/machine issuers, customer audience (`fixforward-api`), and machine audience (`fixforward-internal-services`) configured for RS256 validation.
+- A shared Base64-encoded JWT secret is required only for legacy HS256 customer-token compatibility.
 - A reachable RabbitMQ broker for local event publishing.
 - Network access for the first Maven Wrapper run.
 

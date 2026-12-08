@@ -44,32 +44,42 @@ public class SecurityConfig {
         return http.build();
     }
 
-    private Collection<GrantedAuthority> extractAuthorities(Jwt jwt) {
+    Collection<GrantedAuthority> extractAuthorities(Jwt jwt) {
         List<GrantedAuthority> authorities = new ArrayList<>();
+        boolean internalServiceToken = "RS256".equals(jwt.getHeaders().get("alg"))
+                && (jwt.getClaims().containsKey("client_id")
+                    || jwt.getClaims().containsKey("scope")
+                    || jwt.getClaims().containsKey("scp"));
 
-        Object roles = jwt.getClaims().get("roles");
-        if (roles instanceof Collection<?> roleValues) {
-            roleValues.stream().filter(String.class::isInstance)
-                    .map(String.class::cast)
-                    .map(SimpleGrantedAuthority::new)
-                    .forEach(authorities::add);
-        } else if (roles instanceof String role) {
-            authorities.add(new SimpleGrantedAuthority(role));
+        // Customer roles are accepted only from the existing HS256 token path.
+        if (!internalServiceToken) {
+            Object roles = jwt.getClaims().get("roles");
+            if (roles instanceof Collection<?> roleValues) {
+                roleValues.stream().filter(String.class::isInstance)
+                        .map(String.class::cast)
+                        .map(SimpleGrantedAuthority::new)
+                        .forEach(authorities::add);
+            } else if (roles instanceof String role) {
+                authorities.add(new SimpleGrantedAuthority(role));
+            }
         }
 
-        Object scopes = jwt.getClaims().get("scope");
-        if (scopes == null) scopes = jwt.getClaims().get("scp");
-        if (scopes instanceof String scopeString) {
-            for (String scope : scopeString.split("\\s+")) {
-                if (!scope.isBlank()) {
-                    authorities.add(new SimpleGrantedAuthority("SCOPE_" + scope));
+        // Machine scopes are accepted only from Identity's RS256 token path.
+        if (internalServiceToken) {
+            Object scopes = jwt.getClaims().get("scope");
+            if (scopes == null) scopes = jwt.getClaims().get("scp");
+            if (scopes instanceof String scopeString) {
+                for (String scope : scopeString.split("\\s+")) {
+                    if (!scope.isBlank()) {
+                        authorities.add(new SimpleGrantedAuthority("SCOPE_" + scope));
+                    }
                 }
+            } else if (scopes instanceof Collection<?> scopeValues) {
+                scopeValues.stream().filter(String.class::isInstance)
+                        .map(String.class::cast)
+                        .map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope))
+                        .forEach(authorities::add);
             }
-        } else if (scopes instanceof Collection<?> scopeValues) {
-            scopeValues.stream().filter(String.class::isInstance)
-                    .map(String.class::cast)
-                    .map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope))
-                    .forEach(authorities::add);
         }
         return authorities;
     }
