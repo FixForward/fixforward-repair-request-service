@@ -44,7 +44,8 @@ class JwtConfigTest {
             "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
     private static final String WRONG_SECRET =
             "YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODkw";
-    private static final String ISSUER = "http://identity.test";
+    private static final String CUSTOMER_ISSUER = "http://identity-customer.test";
+    private static final String ISSUER = "http://identity-machine.test";
     private static final String CUSTOMER_AUDIENCE = "fixforward-api";
     private static final String AUDIENCE = "fixforward-internal-services";
     private static final UUID USER_ID =
@@ -107,7 +108,7 @@ class JwtConfigTest {
     void decodesValidIdentityIssuedRs256CustomerToken() throws Exception {
         Instant now = Instant.now();
         String token = generateRs256CustomerToken(
-                rsaKey, ISSUER, CUSTOMER_AUDIENCE, now.minusSeconds(30), now.plusSeconds(300));
+                rsaKey, CUSTOMER_ISSUER, CUSTOMER_AUDIENCE, now.minusSeconds(30), now.plusSeconds(300));
 
         Jwt decoded = jwtDecoder.decode(token);
 
@@ -122,7 +123,18 @@ class JwtConfigTest {
     void rejectsRs256CustomerTokenWithMachineAudience() throws Exception {
         Instant now = Instant.now();
         String token = generateRs256CustomerToken(
-                rsaKey, ISSUER, AUDIENCE, now.minusSeconds(10), now.plusSeconds(300));
+                rsaKey, CUSTOMER_ISSUER, AUDIENCE, now.minusSeconds(10), now.plusSeconds(300));
+
+        assertThatThrownBy(() -> jwtDecoder.decode(token))
+                .isInstanceOf(JwtException.class);
+    }
+
+    @Test
+    void rejectsRs256CustomerTokenWithWrongIssuer() throws Exception {
+        Instant now = Instant.now();
+        String token = generateRs256CustomerToken(
+                rsaKey, "http://untrusted-customer-issuer", CUSTOMER_AUDIENCE,
+                now.minusSeconds(10), now.plusSeconds(300));
 
         assertThatThrownBy(() -> jwtDecoder.decode(token))
                 .isInstanceOf(JwtException.class);
@@ -192,7 +204,7 @@ class JwtConfigTest {
         String token = generateHs256Token(now, now.plusSeconds(3600));
         SecretKey differentKey = jwtConfig.jwtSecretKey(WRONG_SECRET);
         JwtDecoder wrongDecoder = jwtConfig.jwtDecoder(
-                differentKey, true, jwksUri, ISSUER, CUSTOMER_AUDIENCE, AUDIENCE);
+                differentKey, true, jwksUri, CUSTOMER_ISSUER, ISSUER, CUSTOMER_AUDIENCE, AUDIENCE);
 
         assertThatThrownBy(() -> wrongDecoder.decode(token))
                 .isInstanceOf(JwtException.class);
@@ -204,7 +216,7 @@ class JwtConfigTest {
         String token = generateRs256Token(
                 rsaKey, ISSUER, AUDIENCE, now.minusSeconds(10), now.plusSeconds(300));
         JwtDecoder hsOnlyDecoder = jwtConfig.jwtDecoder(
-                secretKey, false, jwksUri, ISSUER, CUSTOMER_AUDIENCE, AUDIENCE);
+                secretKey, false, jwksUri, CUSTOMER_ISSUER, ISSUER, CUSTOMER_AUDIENCE, AUDIENCE);
 
         assertThatThrownBy(() -> hsOnlyDecoder.decode(token))
                 .isInstanceOf(JwtException.class);
@@ -222,7 +234,7 @@ class JwtConfigTest {
 
     private JwtDecoder configuredDecoder(boolean oauth2Enabled) {
         return jwtConfig.jwtDecoder(
-                secretKey, oauth2Enabled, jwksUri, ISSUER, CUSTOMER_AUDIENCE, AUDIENCE);
+                secretKey, oauth2Enabled, jwksUri, CUSTOMER_ISSUER, ISSUER, CUSTOMER_AUDIENCE, AUDIENCE);
     }
 
     private String generateHs256Token(Instant issuedAt, Instant expiresAt) {
