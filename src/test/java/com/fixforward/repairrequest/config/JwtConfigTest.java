@@ -113,7 +113,7 @@ class JwtConfigTest {
         Jwt decoded = jwtDecoder.decode(token);
 
         assertThat(decoded.getSubject()).isEqualTo("customer@example.com");
-        assertThat(decoded.getIssuer().toString()).isEqualTo(ISSUER);
+        assertThat(decoded.getIssuer().toString()).isEqualTo(CUSTOMER_ISSUER);
         assertThat(decoded.getAudience()).containsExactly(CUSTOMER_AUDIENCE);
         assertThat(decoded.getClaimAsString("userId")).isEqualTo(USER_ID.toString());
         assertThat(decoded.getClaimAsStringList("roles")).containsExactly("ROLE_CUSTOMER");
