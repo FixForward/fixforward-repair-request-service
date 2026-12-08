@@ -80,8 +80,9 @@ notepad .env
 Set local values for:
 
 - `DB_PASSWORD`: password for the repair request database container.
-- `JWT_SECRET`: the shared Base64-encoded HS256 key used by the local FixForward services. It must decode to at least 32 bytes.
+- `JWT_SECRET`: legacy HS256 compatibility key, Base64-encoded and at least 32 bytes after decoding. RS256 customer and machine tokens are verified through Identity JWKS.
 - `PRODUCT_SERVICE_BASE_URL` and `DOCUMENT_SERVICE_BASE_URL`: addresses used when running the Java service directly on Windows.
+- `IDENTITY_JWKS_URI`, `IDENTITY_ISSUER`, `IDENTITY_CUSTOMER_AUDIENCE` (default `fixforward-api`), and `OAUTH2_AUDIENCE` (default `fixforward-internal-services`) for Identity RS256 verification.
 - RABBITMQ_USERNAME and RABBITMQ_PASSWORD: use the dedicated local service account shown in .env.example. For a shared broker, ask the broker administrator to provide a separate account scoped to this service and its required queues/exchanges.
 
 Do not paste real passwords, JWTs, or signing keys into this guide, the Postman collection, GitHub, or a source file.
