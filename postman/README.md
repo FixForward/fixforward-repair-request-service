@@ -46,7 +46,7 @@ Change the service URLs if your local ports differ.
 
 ## Authentication
 
-The Repair Request Service requires an Identity Service-issued JWT.
+The Repair Request Service requires an Identity Service-issued JWT. Current Identity customer tokens use RS256 and the `fixforward-api` audience; the service verifies them through Identity JWKS. Legacy HS256 customer tokens remain supported only for backward compatibility.
 
 1. Log in through Identity Service.
 2. Obtain a customer access token containing the `userId` claim.
