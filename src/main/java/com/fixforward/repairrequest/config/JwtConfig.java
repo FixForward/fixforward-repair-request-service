@@ -50,6 +50,7 @@ public class JwtConfig {
             @Value("${fixforward.oauth2.enabled:false}") boolean oauth2Enabled,
             @Value("${fixforward.oauth2.resource-server.jwk-set-uri:http://localhost:8081/oauth2/jwks}") String jwkSetUri,
             @Value("${fixforward.oauth2.resource-server.issuer:http://localhost:8081}") String issuer,
+            @Value("${fixforward.oauth2.resource-server.customer-audience:fixforward-api}") String customerAudience,
             @Value("${fixforward.oauth2.resource-server.audience:fixforward-internal-services}") String audience) {
 
         JwtDecoder customerDecoder = NimbusJwtDecoder
@@ -57,8 +58,26 @@ public class JwtConfig {
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
 
+        JwtDecoder customerRs256Decoder = null;
         JwtDecoder internalDecoder = null;
         if (oauth2Enabled) {
+            NimbusJwtDecoder customerRsaDecoder = NimbusJwtDecoder
+                    .withJwkSetUri(jwkSetUri)
+                    .jwsAlgorithm(SignatureAlgorithm.RS256)
+                    .build();
+            OAuth2TokenValidator<Jwt> customerAudienceValidator = jwt ->
+                    jwt.getAudience().contains(customerAudience)
+                            ? OAuth2TokenValidatorResult.success()
+                            : OAuth2TokenValidatorResult.failure(
+                                    new OAuth2Error(
+                                            OAuth2ErrorCodes.INVALID_TOKEN,
+                                            "Customer token audience is not accepted",
+                                            null));
+            customerRsaDecoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                    JwtValidators.createDefaultWithIssuer(issuer),
+                    customerAudienceValidator));
+            customerRs256Decoder = customerRsaDecoder;
+
             NimbusJwtDecoder rsaDecoder = NimbusJwtDecoder
                     .withJwkSetUri(jwkSetUri)
                     .jwsAlgorithm(SignatureAlgorithm.RS256)
@@ -80,15 +99,19 @@ public class JwtConfig {
             internalDecoder = rsaDecoder;
         }
 
+        JwtDecoder configuredCustomerRs256Decoder = customerRs256Decoder;
         JwtDecoder configuredInternalDecoder = internalDecoder;
 
         return token -> {
             final String algorithm;
+            final boolean internalServiceToken;
             try {
-                algorithm = SignedJWT.parse(token)
-                        .getHeader()
-                        .getAlgorithm()
-                        .getName();
+                SignedJWT parsed = SignedJWT.parse(token);
+                algorithm = parsed.getHeader().getAlgorithm().getName();
+                var claims = parsed.getJWTClaimsSet().getClaims();
+                internalServiceToken = claims.containsKey("client_id")
+                        || claims.containsKey("scope")
+                        || claims.containsKey("scp");
             } catch (java.text.ParseException exception) {
                 throw new JwtException("Invalid JWT compact serialization", exception);
             }
@@ -96,10 +119,14 @@ public class JwtConfig {
             return switch (algorithm) {
                 case "HS256" -> customerDecoder.decode(token);
                 case "RS256" -> {
-                    if (configuredInternalDecoder == null) {
-                        throw new JwtException("RS256 service tokens are disabled");
+                    if (configuredInternalDecoder == null || configuredCustomerRs256Decoder == null) {
+                        throw new JwtException("RS256 tokens are disabled");
                     }
-                    yield configuredInternalDecoder.decode(token);
+                    // Unverified claims select the audience-specific validator only.
+                    // The selected decoder still verifies the RS256 signature, issuer and audience.
+                    yield (internalServiceToken
+                            ? configuredInternalDecoder
+                            : configuredCustomerRs256Decoder).decode(token);
                 }
                 default -> throw new JwtException("Unsupported JWT signing algorithm");
             };
