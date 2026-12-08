@@ -46,6 +46,7 @@ class JwtConfigTest {
     private static final String WRONG_SECRET =
             "YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODkw";
     private static final String ISSUER = "http://identity.test";
+    private static final String CUSTOMER_AUDIENCE = "fixforward-api";
     private static final String AUDIENCE = "fixforward-internal-services";
     private static final UUID USER_ID =
             UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
@@ -101,6 +102,31 @@ class JwtConfigTest {
         assertThat(decoded.getClaimAsString("userId")).isEqualTo(USER_ID.toString());
         assertThat(decoded.getClaimAsStringList("roles")).containsExactly("ROLE_CUSTOMER");
         assertThat(decoded.getExpiresAt()).isAfter(Instant.now());
+    }
+
+    @Test
+    void decodesValidIdentityIssuedRs256CustomerToken() throws Exception {
+        Instant now = Instant.now();
+        String token = generateRs256CustomerToken(
+                rsaKey, ISSUER, CUSTOMER_AUDIENCE, now.minusSeconds(30), now.plusSeconds(300));
+
+        Jwt decoded = jwtDecoder.decode(token);
+
+        assertThat(decoded.getSubject()).isEqualTo("customer@example.com");
+        assertThat(decoded.getIssuer().toString()).isEqualTo(ISSUER);
+        assertThat(decoded.getAudience()).containsExactly(CUSTOMER_AUDIENCE);
+        assertThat(decoded.getClaimAsString("userId")).isEqualTo(USER_ID.toString());
+        assertThat(decoded.getClaimAsStringList("roles")).containsExactly("ROLE_CUSTOMER");
+    }
+
+    @Test
+    void rejectsRs256CustomerTokenWithMachineAudience() throws Exception {
+        Instant now = Instant.now();
+        String token = generateRs256CustomerToken(
+                rsaKey, ISSUER, AUDIENCE, now.minusSeconds(10), now.plusSeconds(300));
+
+        assertThatThrownBy(() -> jwtDecoder.decode(token))
+                .isInstanceOf(JwtException.class);
     }
 
     @Test
@@ -167,7 +193,7 @@ class JwtConfigTest {
         String token = generateHs256Token(now, now.plusSeconds(3600));
         SecretKey differentKey = jwtConfig.jwtSecretKey(WRONG_SECRET);
         JwtDecoder wrongDecoder = jwtConfig.jwtDecoder(
-                differentKey, true, jwksUri, ISSUER, AUDIENCE);
+                differentKey, true, jwksUri, ISSUER, CUSTOMER_AUDIENCE, AUDIENCE);
 
         assertThatThrownBy(() -> wrongDecoder.decode(token))
                 .isInstanceOf(JwtException.class);
@@ -179,7 +205,7 @@ class JwtConfigTest {
         String token = generateRs256Token(
                 rsaKey, ISSUER, AUDIENCE, now.minusSeconds(10), now.plusSeconds(300));
         JwtDecoder hsOnlyDecoder = jwtConfig.jwtDecoder(
-                secretKey, false, jwksUri, ISSUER, AUDIENCE);
+                secretKey, false, jwksUri, ISSUER, CUSTOMER_AUDIENCE, AUDIENCE);
 
         assertThatThrownBy(() -> hsOnlyDecoder.decode(token))
                 .isInstanceOf(JwtException.class);
@@ -197,7 +223,7 @@ class JwtConfigTest {
 
     private JwtDecoder configuredDecoder(boolean oauth2Enabled) {
         return jwtConfig.jwtDecoder(
-                secretKey, oauth2Enabled, jwksUri, ISSUER, AUDIENCE);
+                secretKey, oauth2Enabled, jwksUri, ISSUER, CUSTOMER_AUDIENCE, AUDIENCE);
     }
 
     private String generateHs256Token(Instant issuedAt, Instant expiresAt) {
@@ -212,6 +238,32 @@ class JwtConfigTest {
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         return jwtEncoder.encode(JwtEncoderParameters.from(header, claims))
                 .getTokenValue();
+    }
+
+    private String generateRs256CustomerToken(
+            RSAKey signingKey,
+            String issuer,
+            String audience,
+            Instant issuedAt,
+            Instant expiresAt) throws JOSEException {
+
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+                .subject("customer@example.com")
+                .issuer(issuer)
+                .audience(audience)
+                .issueTime(Date.from(issuedAt))
+                .expirationTime(Date.from(expiresAt))
+                .claim("userId", USER_ID.toString())
+                .claim("roles", List.of("ROLE_CUSTOMER"))
+                .build();
+
+        SignedJWT signedJwt = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.RS256)
+                        .keyID(signingKey.getKeyID())
+                        .build(),
+                claims);
+        signedJwt.sign(new RSASSASigner(signingKey.toPrivateKey()));
+        return signedJwt.serialize();
     }
 
     private String generateRs256Token(
