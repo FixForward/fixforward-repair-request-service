@@ -23,8 +23,9 @@ Content-Type: application/json
 
 The Repair Request Service:
 
-- Validates the JWT signature using HS256.
-- Validates token expiration.
+- Validates Identity-issued RS256 signatures through the configured JWKS endpoint.
+- Validates the expected Identity issuer, token expiration, and audience (`fixforward-api` for customers; `fixforward-internal-services` for internal machine tokens).
+- Retains HS256 signature and expiration validation only for backward compatibility with legacy customer tokens.
 - Requires the `ROLE_CUSTOMER` authority.
 - Extracts the customer UUID from the verified `userId` claim.
 - Uses that UUID as the persisted `customer_id`.
@@ -337,7 +338,7 @@ The Identity Service issues JWTs containing:
 | iat | Token issuance timestamp |
 | exp | Token expiration timestamp |
 
-The JWT is signed using HS256.
+Identity currently issues RS256 customer tokens with audience `fixforward-api` and RS256 client-credentials tokens with audience `fixforward-internal-services`. The Repair Request Service validates both through Identity JWKS with separate audience validators. Legacy HS256 customer tokens remain accepted only for backward compatibility and are verified with the configured shared secret.
 
 The agreed authentication propagation flow is:
 
