@@ -338,7 +338,7 @@ The Identity Service issues JWTs containing:
 | iat | Token issuance timestamp |
 | exp | Token expiration timestamp |
 
-Identity currently issues RS256 customer tokens with audience `fixforward-api` and RS256 client-credentials tokens with audience `fixforward-internal-services`. The Repair Request Service validates both through Identity JWKS with separate audience validators. Legacy HS256 customer tokens remain accepted only for backward compatibility and are verified with the configured shared secret.
+Identity currently issues RS256 customer tokens with audience `fixforward-api` and RS256 client-credentials tokens with audience `fixforward-internal-services`. Customer and machine issuer values are configured independently to match Identity's `JWT_ISSUER` and `OAUTH2_ISSUER` settings. The Repair Request Service validates both through Identity JWKS with separate issuer and audience validators. Legacy HS256 customer tokens remain accepted only for backward compatibility and are verified with the configured shared secret.
 
 The agreed authentication propagation flow is:
 
