@@ -141,7 +141,7 @@ Hibernate validates the schema. Flyway remains the schema owner.
 - PostgreSQL for local application execution.
 - Product Service running and reachable for repair request creation.
 - Document Service running and reachable when attachments are submitted.
-- Identity JWKS URL, issuer, customer audience (`fixforward-api`), and machine audience (`fixforward-internal-services`) configured for RS256 validation.
+- Identity JWKS URL, separate customer/machine issuers, customer audience (`fixforward-api`), and machine audience (`fixforward-internal-services`) configured for RS256 validation.
 - A shared Base64-encoded JWT secret is required only for legacy HS256 customer-token compatibility.
 - A reachable RabbitMQ broker for local event publishing.
 - Network access for the first Maven Wrapper run.
