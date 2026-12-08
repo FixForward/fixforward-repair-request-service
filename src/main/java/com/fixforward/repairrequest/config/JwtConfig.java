@@ -50,6 +50,7 @@ public class JwtConfig {
             SecretKey jwtSecretKey,
             @Value("${fixforward.oauth2.enabled:false}") boolean oauth2Enabled,
             @Value("${fixforward.oauth2.resource-server.jwk-set-uri:http://localhost:8081/oauth2/jwks}") String jwkSetUri,
+            @Value("${fixforward.oauth2.resource-server.customer-issuer:http://localhost:8080}") String customerIssuer,
             @Value("${fixforward.oauth2.resource-server.issuer:http://localhost:8081}") String issuer,
             @Value("${fixforward.oauth2.resource-server.customer-audience:fixforward-api}") String customerAudience,
             @Value("${fixforward.oauth2.resource-server.audience:fixforward-internal-services}") String audience) {
@@ -75,7 +76,7 @@ public class JwtConfig {
                                             "Customer token audience is not accepted",
                                             null));
             customerRsaDecoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                    JwtValidators.createDefaultWithIssuer(issuer),
+                    JwtValidators.createDefaultWithIssuer(customerIssuer),
                     customerAudienceValidator));
             customerRs256Decoder = customerRsaDecoder;
 
