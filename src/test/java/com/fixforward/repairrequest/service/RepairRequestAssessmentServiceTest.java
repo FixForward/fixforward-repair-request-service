@@ -125,7 +125,7 @@ class RepairRequestAssessmentServiceTest {
                 AIRepairAssessmentCompletedEvent.PRODUCER,
                 id,
                 new AIRepairAssessmentCompletedData(
-                        id, UUID.randomUUID(), UUID.randomUUID(), "1",
+                        id, UUID.randomUUID(), UUID.randomUUID(), "2",
                         objectMapper.readTree("""
                                 {
                                   "faultCategory": "DRAINAGE",
