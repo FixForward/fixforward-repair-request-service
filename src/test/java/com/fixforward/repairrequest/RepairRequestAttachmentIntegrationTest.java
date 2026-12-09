@@ -149,6 +149,12 @@ class RepairRequestAttachmentIntegrationTest {
                         "errorCode": null,
                         "additionalInformation": "Attachment persistence test"
                     },
+                    "serviceLocation": {
+                        "city": "Hyderabad",
+                        "state": "Telangana",
+                        "postalCode": "500001",
+                        "country": "IN"
+                    },
                     "attachmentDocumentIds": [
                         "%s",
                         "%s"
@@ -321,6 +327,12 @@ class RepairRequestAttachmentIntegrationTest {
                         "faultDescription": "Television display is blank",
                         "errorCode": null,
                         "additionalInformation": null
+                    },
+                    "serviceLocation": {
+                        "city": "Hyderabad",
+                        "state": "Telangana",
+                        "postalCode": "500001",
+                        "country": "IN"
                     },
                     "attachmentDocumentIds": [
                         "%s"
