@@ -3,6 +3,7 @@ package com.fixforward.repairrequest.service;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.fixforward.repairrequest.client.DocumentServiceClient;
 import com.fixforward.repairrequest.client.ProductOwnershipResponse;
@@ -29,6 +30,7 @@ public class RepairRequestCreationService {
         this.eventPublisher = eventPublisher;
     }
 
+    @Transactional
     public RepairRequestResponse createRepairRequest(
             UUID customerId, String accessToken, CreateRepairRequestRequest request) {
         ProductOwnershipResponse product = productServiceClient.verifyProductOwnership(
