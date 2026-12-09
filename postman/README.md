@@ -4,13 +4,16 @@
 
 - `FixForward-Repair-Request-Service.postman_collection.json`
 - `FixForward-Local.postman_environment.json`
+- `FixForward-Dev.private.postman_environment.json` (local-only, ignored by Git)
 
 ## Import
 
 1. Open Postman.
 2. Import the collection JSON.
-3. Import the environment JSON.
-4. Select the `FixForward - Local` environment.
+3. Import `FixForward-Local.postman_environment.json` for this repository's standalone Compose stack. For the shared infrastructure stack, use the local-only `FixForward-Dev.private.postman_environment.json` instead.
+4. Select the environment matching the stack you started.
+
+The private environment file is local-only and ignored by Git. On this machine it contains synthetic test credentials and IDs; do not share or commit it. For another machine, copy the local environment and fill in that machine's test values.
 
 ## Local configuration
 
@@ -38,7 +41,7 @@ The environment variables are:
 | `invoiceDocumentId` | ID returned by the invoice upload |
 | `repairRequestId` | Saved by a successful create request; used by history checks |
 | `otherCustomerAccessToken` | Optional token for another customer, used for the ownership check |
-| `rabbitManagementBaseUrl` | Local RabbitMQ management URL, normally `http://localhost:15673` |
+| `rabbitManagementBaseUrl` | RabbitMQ management URL: `http://localhost:15673` for this Compose stack or `http://localhost:15672` for shared infrastructure |
 | `rabbitUsername` | Local RabbitMQ username for the event simulation |
 | `rabbitPassword` | Local RabbitMQ password for the event simulation |
 
@@ -68,7 +71,7 @@ Set:
 | `productId` | A real product owned by the authenticated customer |
 | `unownedProductId` | A product owned by another customer or an unknown UUID |
 
-The successful product ownership request should return HTTP 201.
+The successful product ownership request should return HTTP 200.
 
 The inaccessible or unknown product request should return HTTP 404.
 
@@ -103,7 +106,7 @@ Inside `04 - Document Attachments`:
 
 The upload requests save their returned UUIDs into the corresponding environment variables.
 
-Use a valid supported image for the photo upload, a valid supported video for the video upload, and a valid PDF for the invoice upload.
+The collection uses synthetic files in `postman/fixtures`. Run Newman from the repository root so the relative paths resolve. The PNG and PDF are minimal valid files; the MP4 fixture contains the ISO BMFF file-type header used by Document Service's upload validator and is not intended for playback. Postman Desktop users can select these files from the same folder.
 
 Before running the successful repair request, make sure `productId` belongs to the customer represented by `accessToken`.
 
@@ -157,9 +160,10 @@ Publishes a successful assessment event through the local RabbitMQ management AP
 2. Log in as a test customer. Put the JWT in `accessToken` and a product owned by that customer in `productId`.
 3. In `00 - Health Checks`, run `Health Check`; expect HTTP 200.
 4. In `01 - Repair Request Creation`, run `Create Repair Request - Valid and Verify Customer Identity`. It sends a deliberately different body `customerId`; the test confirms that saved customer identity still matches the JWT. The request ID is saved into `repairRequestId`.
-5. In `05 - Customer Repair Request History`, run `List My Repair Requests` and then `Get My Repair Request`. Both should return HTTP 200 and include the saved request.
-6. If a second test customer is available, put that customer's token in `otherCustomerAccessToken` and run `Another Customer Cannot Read This Request`. It should return HTTP 404.
-7. For the local assessment path, set `rabbitManagementBaseUrl`, `rabbitUsername`, and `rabbitPassword` to the local broker values. Run `Publish Successful Assessment Event to Local RabbitMQ`, then `Confirm Request Became Ready for Matching`. If RabbitMQ has not processed the event yet, wait briefly and rerun the confirmation request.
+5. In `02 - Validation Errors`, run the validation requests; malformed input should return HTTP 400.
+6. In `04 - Document Attachments`, run the upload and attachment requests in collection order. The expected responses are listed above.
+7. In `05 - Customer Repair Request History`, run the history and detail requests. If a second test customer is available, set `otherCustomerAccessToken` and run the isolation check; it should return HTTP 404.
+8. For the local assessment path, set `rabbitManagementBaseUrl`, `rabbitUsername`, and `rabbitPassword` to the local broker values. Run `Publish Successful Assessment Event to Local RabbitMQ`, then `Confirm Request Became Ready for Matching`. The consumer is asynchronous; wait briefly and rerun the confirmation request if the status has not changed yet.
 
 The RabbitMQ event simulation is for a local test broker only. It publishes the `repairRequestId` saved by the create request. The service consumes the event asynchronously, so the status change can take a short moment to appear.
 

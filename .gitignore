@@ -81,6 +81,7 @@ logs/
 # ==========================================
 *.tmp
 *.bak
+/postman/FixForward-Dev.private.postman_environment.json
 
 # ==========================================
 # MinIO Local Runtime Data
