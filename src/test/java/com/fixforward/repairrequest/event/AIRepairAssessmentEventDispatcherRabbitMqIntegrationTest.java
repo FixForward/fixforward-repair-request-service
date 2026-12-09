@@ -10,6 +10,22 @@ import java.time.Instant;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterAll;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistry;
+import org.springframework.amqp.rabbit.listener.MessageListenerContainer;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
+import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
+import org.springframework.amqp.rabbit.retry.RejectAndDontRequeueRecoverer;
+import org.springframework.amqp.rabbit.config.RetryInterceptorBuilder;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.amqp.rabbit.annotation.EnableRabbit;
+import org.aopalliance.intercept.MethodInterceptor;
+import static org.mockito.Mockito.timeout;
+
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -172,6 +188,53 @@ class AIRepairAssessmentEventDispatcherRabbitMqIntegrationTest {
                 .getDeclaredMethod("handle", AIRepairAssessmentFailedEvent.class)
                 .getAnnotation(RabbitListener.class))
                 .isNull();
+    }
+
+
+    @Test
+    void springContainerRegistersAndConsumesTheAnnotatedDispatcher() throws Exception {
+        try (AnnotationConfigApplicationContext context =
+                     new AnnotationConfigApplicationContext()) {
+            context.registerBean(ConnectionFactory.class, () -> connectionFactory);
+            context.registerBean(RabbitAdmin.class, () -> rabbitAdmin);
+            context.registerBean(ObjectMapper.class, () -> objectMapper);
+            context.registerBean(AIRepairAssessmentCompletedListener.class,
+                    () -> completedListener);
+            context.registerBean(AIRepairAssessmentFailedListener.class,
+                    () -> failedListener);
+            context.registerBean(AIRepairAssessmentEventDispatcher.class,
+                    () -> dispatcher);
+            context.register(RabbitMqConfiguration.class);
+            context.refresh();
+
+            RabbitListenerEndpointRegistry registry =
+                    context.getBean(RabbitListenerEndpointRegistry.class);
+            assertThat(registry.getListenerContainers())
+                    .isNotEmpty()
+                    .allMatch(MessageListenerContainer::isRunning);
+
+            UUID repairRequestId = UUID.randomUUID();
+            AIRepairAssessmentCompletedEvent event = new AIRepairAssessmentCompletedEvent(
+                    UUID.randomUUID(),
+                    AIRepairAssessmentCompletedEvent.EVENT_NAME,
+                    AIRepairAssessmentCompletedEvent.SCHEMA_VERSION,
+                    Instant.now(),
+                    AIRepairAssessmentCompletedEvent.PRODUCER,
+                    repairRequestId,
+                    new AIRepairAssessmentCompletedData(
+                            repairRequestId, UUID.randomUUID(), UUID.randomUUID(), "2",
+                            objectMapper.readTree("""
+                                    {"faultCategory":"DRAINAGE",
+                                     "requiredSkills":["drainage"]}
+                                    """)));
+            publish(
+                    RabbitMqConfiguration.AI_ASSESSMENT_COMPLETED_ROUTING_KEY,
+                    objectMapper.writeValueAsString(event));
+
+            verify(completedListener, timeout(5_000)).handle(event);
+            verify(failedListener, never()).handle(
+                    org.mockito.ArgumentMatchers.any(AIRepairAssessmentFailedEvent.class));
+        }
     }
 
     private void publish(String routingKey, String json) {
