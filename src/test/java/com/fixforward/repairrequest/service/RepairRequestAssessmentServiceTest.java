@@ -77,6 +77,34 @@ class RepairRequestAssessmentServiceTest {
     }
 
     @Test
+    void incompleteAssessmentCannotEnableMatching() throws Exception {
+        UUID id = UUID.randomUUID();
+        RepairRequest request = request(id);
+        when(repository.findById(id)).thenReturn(Optional.of(request));
+        Instant occurredAt = Instant.now();
+        AIRepairAssessmentCompletedEvent invalid = new AIRepairAssessmentCompletedEvent(
+                UUID.randomUUID(),
+                AIRepairAssessmentCompletedEvent.EVENT_NAME,
+                AIRepairAssessmentCompletedEvent.SCHEMA_VERSION,
+                occurredAt,
+                AIRepairAssessmentCompletedEvent.PRODUCER,
+                id,
+                new AIRepairAssessmentCompletedData(
+                        id, UUID.randomUUID(), UUID.randomUUID(), "2",
+                        objectMapper.readTree("""
+                                {"faultCategory":" ", "requiredSkills":[]}
+                                """)));
+
+        assertThatThrownBy(() -> service.markAssessmentCompleted(invalid))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("faultCategory");
+        assertThat(request.getStatus()).isEqualTo(RepairRequestStatus.PENDING);
+        verify(repository, never()).saveAndFlush(any());
+        verify(inboxRepository, never()).saveAndFlush(any());
+        verify(outboxRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
     void generalStatusTransitionCannotSkipAssessment() {
         RepairRequest pending = request(UUID.randomUUID());
         assertThatThrownBy(() -> pending.transitionTo(RepairRequestStatus.READY_FOR_MATCHING))
