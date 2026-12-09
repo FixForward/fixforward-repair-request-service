@@ -6,6 +6,7 @@ import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
+import org.springframework.amqp.rabbit.annotation.EnableRabbit;
 import org.springframework.amqp.rabbit.config.RetryInterceptorBuilder;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
@@ -19,6 +20,7 @@ import org.springframework.context.annotation.Configuration;
 import org.aopalliance.intercept.MethodInterceptor;
 
 @Configuration(proxyBeanMethods = false)
+@EnableRabbit
 public class RabbitMqConfiguration {
 
     public static final String EVENTS_EXCHANGE = "fixforward.events";

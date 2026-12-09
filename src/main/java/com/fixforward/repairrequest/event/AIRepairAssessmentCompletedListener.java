@@ -32,7 +32,7 @@ public class AIRepairAssessmentCompletedListener {
                 || !event.correlationId().equals(event.data().repairRequestId())
                 || event.data().aiTaskId() == null
                 || event.data().assessmentId() == null
-                || !"1".equals(event.data().assessmentSchemaVersion())
+                || !"2".equals(event.data().assessmentSchemaVersion())
                 || event.data().assessment() == null
                 || !event.data().assessment().isObject()) {
             throw new IllegalArgumentException(
