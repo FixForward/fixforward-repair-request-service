@@ -149,7 +149,7 @@ Tests customer history, request detail, and isolation from another customer's re
 
 ### 06 - Synthetic local assessment-event contract check
 
-Publishes a synthetic schema-v2 completion event through the local RabbitMQ management API. This validates the Repair Request consumer path only; it does not exercise AI Service, prove a live AI assessment, or substitute for the end-to-end workflow.
+Publishes a minimal synthetic completion-event fixture through the local RabbitMQ management API, carrying the schema-v2 matching fields needed by the Repair Request consumer. It is not a complete AI assessment DTO and does not exercise AI Service, prove a live AI assessment, or substitute for the end-to-end workflow.
 
 ## Full request and assessment walkthrough
 
@@ -161,7 +161,7 @@ Publishes a synthetic schema-v2 completion event through the local RabbitMQ mana
 6. If a second test customer is available, put that customer's token in `otherCustomerAccessToken` and run `Another Customer Cannot Read This Request`. It should return HTTP 404.
 7. For the local assessment path, set `rabbitManagementBaseUrl`, `rabbitUsername`, and `rabbitPassword` to the local broker values. Run `Publish Successful Assessment Event to Local RabbitMQ`, then `Confirm Request Became Ready for Matching`. If RabbitMQ has not processed the event yet, wait briefly and rerun the confirmation request.
 
-The RabbitMQ event simulation is for a local test broker only. It publishes the `repairRequestId` saved by the create request and uses the current embedded assessment schema v2 (`faultCategory` and non-empty `requiredSkills`). The outer event envelope remains schema version 1. This is a synthetic consumer contract test, not evidence of a live AI Service assessment. The service consumes the event asynchronously, so the status change can take a short moment to appear.
+The RabbitMQ event simulation is for a local test broker only. It publishes the `repairRequestId` saved by the create request and uses the current embedded assessment schema version identifier (`2`) and the minimum matching fields (`faultCategory` and non-empty `requiredSkills`) required by the Repair Request consumer. The outer event envelope remains schema version 1. This is a synthetic consumer contract test, not evidence of a live AI Service assessment. The service consumes the event asynchronously, so the status change can take a short moment to appear.
 
 ## Start the local stack
 
