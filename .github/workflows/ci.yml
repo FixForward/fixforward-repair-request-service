@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Windows, X64]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -23,7 +23,7 @@ jobs:
           cache: maven
 
       - name: Run tests and package service
-        run: ./mvnw --batch-mode --no-transfer-progress verify
+        run: .\mvnw.cmd --batch-mode --no-transfer-progress verify
 
       - name: Build Docker image
         run: docker build --tag fixforward/repair-request-service:${{ github.sha }} .
