@@ -15,6 +15,7 @@ public class CreateRepairRequestRequest {
     @Valid
     private CreateFaultDetailsRequest faultDetails;
 
+    @NotNull
     @Valid
     private ServiceLocationRequest serviceLocation;
 
