@@ -428,6 +428,12 @@ class FixforwardRepairRequestServiceApplicationTests {
                 {
                     "customerId": "%s",
                     "productId": "%s",
+                    "serviceLocation": {
+                        "city": "Hyderabad",
+                        "state": "Telangana",
+                        "postalCode": "500001",
+                        "countryCode": "IN"
+                    },
                     "faultDetails": {
                         "faultDescription": "Washing machine is not draining",
                         "errorCode": null,
@@ -721,7 +727,7 @@ class FixforwardRepairRequestServiceApplicationTests {
                                 savedRequest.getId(),
                                 UUID.randomUUID(),
                                 UUID.randomUUID(),
-                                "1",
+                                "2",
                                 objectMapper.readTree("{}"))));
         assertThat(repairRequestRepository.findById(savedRequest.getId())
                 .orElseThrow().getStatus())
