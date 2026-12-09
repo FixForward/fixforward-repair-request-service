@@ -37,11 +37,12 @@ public class RepairRequestService {
         RepairRequest repairRequest = new RepairRequest(customerId, request.getProductId());
         repairRequest.setProductCategoryId(productCategoryId);
 
-        if (request.getServiceLocation() != null) {
-            var location = request.getServiceLocation();
-            repairRequest.setServiceLocation(
-                    location.city(), location.state(), location.postalCode(), location.country());
+        var location = request.getServiceLocation();
+        if (location == null) {
+            throw new IllegalArgumentException("Service location is required for repair requests.");
         }
+        repairRequest.setServiceLocation(
+                location.city(), location.state(), location.postalCode(), location.country());
 
         FaultDetails faultDetails = new FaultDetails(
                 request.getFaultDetails().getFaultDescription(),

@@ -126,6 +126,11 @@ class RepairRequestCreationServiceTest {
     private CreateRepairRequestRequest validRequestWithAttachments() {
         CreateRepairRequestRequest request = new CreateRepairRequestRequest();
         request.setProductId(productId);
+        request.setServiceLocation(new com.fixforward.repairrequest.dto.request.ServiceLocationRequest(
+                "Hyderabad", "Telangana", "500001", "IN"));
+        var faultDetails = new com.fixforward.repairrequest.dto.request.CreateFaultDetailsRequest();
+        faultDetails.setFaultDescription("Washing machine does not drain.");
+        request.setFaultDetails(faultDetails);
         request.setAttachmentDocumentIds(List.of(firstDocumentId, secondDocumentId));
         when(productServiceClient.verifyProductOwnership(productId, ACCESS_TOKEN))
                 .thenReturn(new ProductOwnershipResponse(productId, productCategoryId));

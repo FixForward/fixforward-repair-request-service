@@ -149,6 +149,12 @@ class RepairRequestAttachmentIntegrationTest {
                         "errorCode": null,
                         "additionalInformation": "Attachment persistence test"
                     },
+                    "serviceLocation": {
+                        "city": "Hyderabad",
+                        "state": "Telangana",
+                        "postalCode": "500001",
+                        "country": "IN"
+                    },
                     "attachmentDocumentIds": [
                         "%s",
                         "%s"
@@ -242,6 +248,12 @@ class RepairRequestAttachmentIntegrationTest {
                         "faultDescription": "Refrigerator is not cooling",
                         "errorCode": null,
                         "additionalInformation": null
+                    },
+                    "serviceLocation": {
+                        "city": "Hyderabad",
+                        "state": "Telangana",
+                        "postalCode": "500001",
+                        "country": "IN"
                     }
                 }
                 """.formatted(productId);
@@ -322,6 +334,12 @@ class RepairRequestAttachmentIntegrationTest {
                         "errorCode": null,
                         "additionalInformation": null
                     },
+                    "serviceLocation": {
+                        "city": "Hyderabad",
+                        "state": "Telangana",
+                        "postalCode": "500001",
+                        "country": "IN"
+                    },
                     "attachmentDocumentIds": [
                         "%s"
                     ]
@@ -380,6 +398,12 @@ class RepairRequestAttachmentIntegrationTest {
                         "faultDescription": "Dishwasher does not drain",
                         "errorCode": null,
                         "additionalInformation": "History API test"
+                    },
+                    "serviceLocation": {
+                        "city": "Hyderabad",
+                        "state": "Telangana",
+                        "postalCode": "500001",
+                        "country": "IN"
                     }
                 }
                 """.formatted(productId);

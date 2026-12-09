@@ -83,9 +83,9 @@ The supported attachment document types are:
 
 Document Service validates and stores the uploaded file and returns its document UUID.
 
-Repair Request Service accepts these UUIDs through the optional `attachmentDocumentIds` array.
+Repair Request Service accepts these UUIDs through the optional `attachmentDocumentIds` array. The `serviceLocation` field is mandatory even when no attachments are supplied.
 
-It verifies document ownership, document type, and completed upload status before persistence.
+It verifies document ownership, document type, and completed upload status before persistence. Every repair request must also include a `serviceLocation` object (`city`, `state`, optional `postalCode`, and two-character `country` code); the collection uses Hyderabad, Telangana, IN as its sample location.
 
 Repair Request Service stores document UUID references only. File contents remain under Document Service ownership.
 
