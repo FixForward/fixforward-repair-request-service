@@ -671,7 +671,7 @@
       "item": [
         {
           "name": "Publish Successful Assessment Event to Local RabbitMQ",
-          "description": "Local development only. This simulates the AI Service publishing a successful assessment event through RabbitMQ management. Never run against a production broker.",
+          "description": "Synthetic local consumer-contract test only. Publishes a schema-v2 AI assessment completion-shaped event directly to the local test broker. It does not call AI Service and must never be run against a production broker.",
           "event": [
             {
               "listen": "prerequest",
@@ -679,7 +679,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "const repairRequestId = pm.environment.get(\"repairRequestId\");",
-                  "const event = { eventId: pm.variables.replaceIn(\"{{$guid}}\"), eventName: \"AIRepairAssessmentCompleted\", schemaVersion: 1, occurredAt: new Date().toISOString(), producer: \"fixforward-ai-service\", correlationId: repairRequestId, data: { repairRequestId, aiTaskId: pm.variables.replaceIn(\"{{$guid}}\"), assessmentId: pm.variables.replaceIn(\"{{$guid}}\"), assessmentSchemaVersion: \"1\", assessment: {} } };",
+                  "const event = { eventId: pm.variables.replaceIn(\"{{$guid}}\"), eventName: \"AIRepairAssessmentCompleted\", schemaVersion: 1, occurredAt: new Date().toISOString(), producer: \"fixforward-ai-service\", correlationId: repairRequestId, data: { repairRequestId, aiTaskId: pm.variables.replaceIn(\"{{$guid}}\"), assessmentId: pm.variables.replaceIn(\"{{$guid}}\"), assessmentSchemaVersion: \"2\", assessment: { faultCategory: \"APPLIANCE_DIAGNOSTICS\", requiredSkills: [\"appliance diagnostics\"] } } };",
                   "pm.variables.set(\"rabbitPublishBody\", JSON.stringify({ properties: { content_type: \"application/json\" }, routing_key: \"ai.repair-assessment.completed.v1\", payload_encoding: \"string\", payload: JSON.stringify(event) }));"
                 ]
               }
