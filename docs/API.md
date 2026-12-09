@@ -46,6 +46,12 @@ The customer identity must never be supplied or controlled by the request body.
     "errorCode": null,
     "additionalInformation": "Machine makes a humming noise"
   },
+  "serviceLocation": {
+    "city": "Hyderabad",
+    "state": "Telangana",
+    "postalCode": "500001",
+    "country": "IN"
+  },
   "attachmentDocumentIds": [
     "990e8400-e29b-41d4-a716-446655440000",
     "aa0e8400-e29b-41d4-a716-446655440000"
@@ -64,6 +70,12 @@ The `attachmentDocumentIds` property is optional.
     "faultDescription": "Washing machine is not draining",
     "errorCode": null,
     "additionalInformation": "Machine makes a humming noise"
+  },
+  "serviceLocation": {
+    "city": "Hyderabad",
+    "state": "Telangana",
+    "postalCode": "500001",
+    "country": "IN"
   }
 }
 ```
@@ -78,10 +90,10 @@ An omitted, null, or empty attachment list represents a repair request without a
 | faultDetails | Object | Yes | Fault information |
 | faultDetails.faultDescription | String | Yes | Description of the fault |
 | faultDetails.errorCode | String | No | Error code, maximum 100 characters |
-| faultDetails.additionalInformation | String | No | Additional fault information |
+| faultDetails.additionalInformation | String | No | Additional fault information |\n| serviceLocation | Object | Yes | Location where repair service is required |\n| serviceLocation.city | String | Yes | City, maximum 100 characters |\n| serviceLocation.state | String | Yes | State or region, maximum 100 characters |\n| serviceLocation.postalCode | String | No | Postal code, maximum 20 characters |\n| serviceLocation.country | String | Yes | Two-character country code |
 | attachmentDocumentIds | Array of UUID | No | Document Service IDs for repair photographs or videos |
 
-`customerId` is not accepted as an input field. It is derived from the authenticated JWT.
+`customerId` is not accepted as an input field. It is derived from the authenticated JWT. `serviceLocation` is mandatory at creation and is the authoritative location used for provider eligibility; it is not inferred from the customer's profile or product metadata.
 
 Attachment IDs must be unique within the request. Null IDs and duplicate IDs are rejected.
 
