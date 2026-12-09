@@ -54,6 +54,9 @@ public class RepairRequestAssessmentService {
         RepairRequestStatus currentStatus = repairRequest.getStatus();
         if (currentStatus == RepairRequestStatus.PENDING
                 || currentStatus == RepairRequestStatus.RETRYING) {
+            if (!"2".equals(event.data().assessmentSchemaVersion())) {
+                throw new IllegalArgumentException("Unsupported repair assessment schema version for matching readiness.");
+            }
             AssessmentMatchingHints hints = extractMatchingHints(event.data().assessment());
             repairRequest.recordAssessment(
                     event.data().assessmentId(), hints.faultCategory(), hints.requiredSkills());
