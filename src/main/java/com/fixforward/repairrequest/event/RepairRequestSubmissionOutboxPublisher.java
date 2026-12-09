@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.amqp.rabbit.connection.CorrelationData;
-import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -42,7 +42,7 @@ public class RepairRequestSubmissionOutboxPublisher {
         try {
             CorrelationData correlation = new CorrelationData(entry.getEventId().toString());
             MessagePostProcessor jsonContentType = message -> {
-                message.getMessageProperties().setContentType(Message.CONTENT_TYPE_JSON);
+                message.getMessageProperties().setContentType(MessageProperties.CONTENT_TYPE_JSON);
                 message.getMessageProperties().setDeliveryMode(
                         org.springframework.amqp.core.MessageDeliveryMode.PERSISTENT);
                 return message;
