@@ -110,7 +110,7 @@ docker compose ps
 Invoke-RestMethod http://localhost:8081/actuator/health
 ```
 
-The Postman environment uses `http://localhost:8081` for this compose setup and the RabbitMQ management page at `http://localhost:15673`. The compose stack publishes its own PostgreSQL and RabbitMQ on ports 5433, 5673, and 15673 to avoid colliding with the shared FixForward infrastructure. Docker Compose uses `host.docker.internal` to reach Product Service on port 8082 and Document Service on port 8080; adjust `PRODUCT_SERVICE_DOCKER_URL` or `DOCUMENT_SERVICE_DOCKER_URL` if your ports differ. Stop the services while keeping their local data with `docker compose down`.
+The Postman environment uses `http://localhost:8081` for this compose setup and the RabbitMQ management page at `http://localhost:15673`. The compose stack publishes its own PostgreSQL and RabbitMQ on ports 5433, 5673, and 15673 to avoid colliding with the shared FixForward infrastructure. Docker Compose uses `host.docker.internal` to reach Product Service on port 8082 and Document Service on port 8089; adjust `PRODUCT_SERVICE_DOCKER_URL` or `DOCUMENT_SERVICE_DOCKER_URL` if your ports differ. Stop the services while keeping their local data with `docker compose down`.
 
 GitHub Actions runs the full Maven verification and builds the Docker image for every pull request and for pushes to `main`. The workflow does not publish an image.
 
