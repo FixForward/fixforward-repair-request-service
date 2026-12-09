@@ -671,7 +671,7 @@
       "item": [
         {
           "name": "Publish Successful Assessment Event to Local RabbitMQ",
-          "description": "Synthetic local consumer-contract test only. Publishes a schema-v2 AI assessment completion-shaped event directly to the local test broker. It does not call AI Service and must never be run against a production broker.",
+          "description": "Minimal synthetic local consumer fixture only. It publishes a completion-event-shaped message with assessmentSchemaVersion 2 and the matching fields required by Repair Request Service. It is not a complete persisted AI assessment DTO, does not call AI Service, and must never be run against production.",
           "event": [
             {
               "listen": "prerequest",
