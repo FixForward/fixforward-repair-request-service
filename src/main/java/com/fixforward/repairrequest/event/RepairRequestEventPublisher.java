@@ -1,25 +1,37 @@
 package com.fixforward.repairrequest.event;
 
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import java.time.Instant;
+
 import org.springframework.stereotype.Component;
 
-import com.fixforward.repairrequest.config.RabbitMqConfiguration;
-import com.fixforward.repairrequest.dto.response.RepairRequestResponse;
+import tools.jackson.databind.ObjectMapper;
 
+import com.fixforward.repairrequest.dto.response.RepairRequestResponse;
+import com.fixforward.repairrequest.entity.RepairRequestSubmissionOutboxEntry;
+import com.fixforward.repairrequest.repository.RepairRequestSubmissionOutboxRepository;
+
+/**
+ * Records the initial event in the same database transaction as request creation.
+ * A separate scheduled publisher performs broker delivery and retry.
+ */
 @Component
 public class RepairRequestEventPublisher {
+    private final RepairRequestSubmissionOutboxRepository outboxRepository;
+    private final ObjectMapper objectMapper;
 
-    private final RabbitTemplate rabbitTemplate;
-
-    public RepairRequestEventPublisher(RabbitTemplate rabbitTemplate) {
-        this.rabbitTemplate = rabbitTemplate;
+    public RepairRequestEventPublisher(
+            RepairRequestSubmissionOutboxRepository outboxRepository,
+            ObjectMapper objectMapper) {
+        this.outboxRepository = outboxRepository;
+        this.objectMapper = objectMapper;
     }
 
     public void publishSubmitted(RepairRequestResponse request) {
-        rabbitTemplate.convertAndSend(
-                RabbitMqConfiguration.EVENTS_EXCHANGE,
-                RepairRequestSubmittedEvent.ROUTING_KEY,
-                RepairRequestSubmittedEvent.from(request)
-        );
+        RepairRequestSubmittedEvent event = RepairRequestSubmittedEvent.from(request);
+        outboxRepository.saveAndFlush(new RepairRequestSubmissionOutboxEntry(
+                event.eventId(),
+                request.id(),
+                objectMapper.valueToTree(event),
+                Instant.now()));
     }
 }
