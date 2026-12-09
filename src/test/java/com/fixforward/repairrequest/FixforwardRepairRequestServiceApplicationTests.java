@@ -432,7 +432,7 @@ class FixforwardRepairRequestServiceApplicationTests {
                         "city": "Hyderabad",
                         "state": "Telangana",
                         "postalCode": "500001",
-                        "countryCode": "IN"
+                        "country": "IN"
                     },
                     "faultDetails": {
                         "faultDescription": "Washing machine is not draining",
@@ -517,6 +517,12 @@ class FixforwardRepairRequestServiceApplicationTests {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "serviceLocation": {
+                        "city": "Hyderabad",
+                        "state": "Telangana",
+                        "postalCode": "500001",
+                        "country": "IN"
+                    },
                     "faultDetails": {
                         "faultDescription": "Washing machine is not draining",
                         "errorCode": null,
@@ -776,6 +782,12 @@ class FixforwardRepairRequestServiceApplicationTests {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "serviceLocation": {
+                        "city": "Hyderabad",
+                        "state": "Telangana",
+                        "postalCode": "500001",
+                        "country": "IN"
+                    },
                     "faultDetails": {
                         "faultDescription": "Machine is not working",
                         "errorCode": null,
@@ -798,6 +810,12 @@ class FixforwardRepairRequestServiceApplicationTests {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "serviceLocation": {
+                        "city": "Hyderabad",
+                        "state": "Telangana",
+                        "postalCode": "500001",
+                        "country": "IN"
+                    },
                     "faultDetails": {
                         "faultDescription": "Machine is not working",
                         "errorCode": null,
@@ -828,6 +846,12 @@ class FixforwardRepairRequestServiceApplicationTests {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "serviceLocation": {
+                        "city": "Hyderabad",
+                        "state": "Telangana",
+                        "postalCode": "500001",
+                        "country": "IN"
+                    },
                     "faultDetails": {
                         "faultDescription": "Machine is not working",
                         "errorCode": null,
@@ -854,6 +878,12 @@ class FixforwardRepairRequestServiceApplicationTests {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "serviceLocation": {
+                        "city": "Hyderabad",
+                        "state": "Telangana",
+                        "postalCode": "500001",
+                        "country": "IN"
+                    },
                     "faultDetails": {
                         "faultDescription": "Machine is not working",
                         "errorCode": null,
