@@ -55,9 +55,14 @@ public class RepairRequestAssessmentService {
         if (currentStatus == RepairRequestStatus.PENDING
                 || currentStatus == RepairRequestStatus.RETRYING) {
             if (!"2".equals(event.data().assessmentSchemaVersion())) {
-                throw new IllegalArgumentException("Unsupported repair assessment schema version for matching readiness.");
+                throw new IllegalArgumentException(
+                        "Unsupported repair assessment schema version for matching readiness.");
             }
             AssessmentMatchingHints hints = extractMatchingHints(event.data().assessment());
+            if (hints.faultCategory() == null || hints.requiredSkills().isEmpty()) {
+                throw new IllegalArgumentException(
+                        "AI assessment v2 must include faultCategory and at least one requiredSkill.");
+            }
             repairRequest.recordAssessment(
                     event.data().assessmentId(), hints.faultCategory(), hints.requiredSkills());
             repairRequest.markAssessmentCompleted();
@@ -106,7 +111,8 @@ public class RepairRequestAssessmentService {
                 }
             }
         }
-        return new AssessmentMatchingHints(faultCategory, requiredSkills.stream().distinct().toList());
+        return new AssessmentMatchingHints(
+                faultCategory, requiredSkills.stream().distinct().toList());
     }
 
     private String textOrNull(JsonNode value) {
