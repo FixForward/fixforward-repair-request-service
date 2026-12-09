@@ -163,7 +163,7 @@ Open the environment editor and set:
 | Variable | Value |
 |---|---|
 | `baseUrl` | `http://localhost:8081` when using the included Compose file |
-| `documentServiceBaseUrl` | The local Document Service address, normally `http://localhost:8080` |
+| `documentServiceBaseUrl` | The local Document Service address, normally `http://localhost:8089` |
 | `accessToken` | A customer access token from your local Identity Service |
 | `productId` | A product UUID owned by that customer |
 | `otherCustomerAccessToken` | Optional token for a second customer, used by the privacy check |
