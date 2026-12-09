@@ -39,15 +39,17 @@ The Repair Request Service owns its consumer queue, bindings, dead-letter associ
 - `AIRepairAssessmentCompleted`
 - `AIRepairAssessmentFailed`
 
-The common JSON envelope is `eventId` (UUID), `eventName`, `schemaVersion` (integer, initially 1), `occurredAt` (ISO-8601), `producer` (exactly `fixforward-ai-service`), `correlationId` (the `repairRequestId`), and nested `data`.
+The common JSON envelope is `eventId` (UUID), `eventName`, `schemaVersion` (integer, currently 1), `occurredAt` (ISO-8601), `producer` (exactly `fixforward-ai-service`), `correlationId` (the `repairRequestId`), and nested `data`. The envelope `schemaVersion` versions the RabbitMQ event contract; it is independent of the embedded `assessmentSchemaVersion`.
 
 ### Completion data
 
 - `repairRequestId` (UUID)
 - `aiTaskId` (UUID)
 - `assessmentId` (UUID)
-- `assessmentSchemaVersion` (string; currently `"1"`)
-- `assessment` (persisted validated assessment object matching that assessment schema)
+- `assessmentSchemaVersion` (string; exactly `"2"` for matching readiness)
+- `assessment` (persisted validated assessment object matching schema v2). It includes `faultCategory` and `requiredSkills`, which are the structured matching hints consumed by Repair Request Service.
+
+Repair Request Service rejects schema-v1 assessments before moving a request to `READY_FOR_MATCHING`. Schema v1 may remain readable as historical AI data, but it is not valid input for matching readiness. Schema v2 requires a non-empty `faultCategory` and `requiredSkills` as validated by AI Service.
 
 ### Terminal failure data
 
