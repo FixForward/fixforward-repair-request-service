@@ -22,6 +22,14 @@ public class RepairRequestMatchingSnapshotService {
     }
 
     @Transactional(readOnly = true)
+    public NotificationRecipientResponse getNotificationRecipient(UUID repairRequestId) {
+        RepairRequest request = repairRequestRepository.findById(repairRequestId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "REPAIR_REQUEST_NOT_FOUND"));
+        return new NotificationRecipientResponse(request.getId(), request.getCustomerId());
+    }
+
+    @Transactional(readOnly = true)
     public MatchingSnapshotResponse getSnapshot(UUID repairRequestId) {
         RepairRequest request = repairRequestRepository.findById(repairRequestId)
                 .orElseThrow(() -> new ResponseStatusException(
