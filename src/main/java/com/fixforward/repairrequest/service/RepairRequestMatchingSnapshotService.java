@@ -1,6 +1,7 @@
 package com.fixforward.repairrequest.service;
 
 import com.fixforward.repairrequest.dto.response.MatchingSnapshotResponse;
+import com.fixforward.repairrequest.dto.response.NotificationRecipientResponse;
 import com.fixforward.repairrequest.entity.RepairRequest;
 import com.fixforward.repairrequest.entity.RepairRequestStatus;
 import com.fixforward.repairrequest.repository.RepairRequestRepository;
