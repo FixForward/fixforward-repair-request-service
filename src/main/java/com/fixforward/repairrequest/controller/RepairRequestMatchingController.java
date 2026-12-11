@@ -3,6 +3,7 @@ package com.fixforward.repairrequest.controller;
 import java.util.UUID;
 
 import com.fixforward.repairrequest.dto.response.MatchingSnapshotResponse;
+import com.fixforward.repairrequest.dto.response.NotificationRecipientResponse;
 import com.fixforward.repairrequest.service.RepairRequestMatchingSnapshotService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,6 +18,12 @@ public class RepairRequestMatchingController {
     public RepairRequestMatchingController(
             RepairRequestMatchingSnapshotService snapshotService) {
         this.snapshotService = snapshotService;
+    }
+
+    @GetMapping("/{repairRequestId}/notification-recipient")
+    public NotificationRecipientResponse getNotificationRecipient(
+            @PathVariable UUID repairRequestId) {
+        return snapshotService.getNotificationRecipient(repairRequestId);
     }
 
     @GetMapping("/{repairRequestId}/matching-snapshot")

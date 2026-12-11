@@ -32,6 +32,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,
                         "/internal/v1/repair-requests/*/matching-snapshot")
                     .hasAuthority("SCOPE_matching.read")
+                .requestMatchers(HttpMethod.GET,
+                        "/internal/v1/repair-requests/*/notification-recipient")
+                    .hasAuthority("SCOPE_notification.recipient.read")
                 .requestMatchers(HttpMethod.POST, "/api/v1/repair-requests")
                     .hasRole("CUSTOMER")
                 .requestMatchers(HttpMethod.GET,

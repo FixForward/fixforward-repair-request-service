@@ -1,6 +1,7 @@
 package com.fixforward.repairrequest.service;
 
 import com.fixforward.repairrequest.dto.response.MatchingSnapshotResponse;
+import com.fixforward.repairrequest.dto.response.NotificationRecipientResponse;
 import com.fixforward.repairrequest.entity.RepairRequest;
 import com.fixforward.repairrequest.entity.RepairRequestStatus;
 import com.fixforward.repairrequest.repository.RepairRequestRepository;
@@ -19,6 +20,14 @@ public class RepairRequestMatchingSnapshotService {
     public RepairRequestMatchingSnapshotService(
             RepairRequestRepository repairRequestRepository) {
         this.repairRequestRepository = repairRequestRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public NotificationRecipientResponse getNotificationRecipient(UUID repairRequestId) {
+        RepairRequest request = repairRequestRepository.findById(repairRequestId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "REPAIR_REQUEST_NOT_FOUND"));
+        return new NotificationRecipientResponse(request.getId(), request.getCustomerId());
     }
 
     @Transactional(readOnly = true)
