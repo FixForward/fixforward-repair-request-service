@@ -17,33 +17,25 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 
 @Configuration
 public class SecurityConfig {
-
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         JwtAuthenticationConverter authenticationConverter = new JwtAuthenticationConverter();
         authenticationConverter.setJwtGrantedAuthoritiesConverter(this::extractAuthorities);
-
-        http
-            .csrf(csrf -> csrf.disable())
-            .sessionManagement(session -> session
-                .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        http.csrf(csrf -> csrf.disable())
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health", "/actuator/info").permitAll()
-                .requestMatchers(HttpMethod.GET,
-                        "/internal/v1/repair-requests/*/matching-snapshot")
+                .requestMatchers(HttpMethod.GET, "/internal/v1/repair-requests/*/matching-snapshot")
                     .hasAuthority("SCOPE_matching.read")
-                .requestMatchers(HttpMethod.GET,
-                        "/internal/v1/repair-requests/*/notification-recipient")
+                .requestMatchers(HttpMethod.GET, "/internal/v1/repair-requests/*/notification-recipient")
                     .hasAuthority("SCOPE_notification.recipient.read")
-                .requestMatchers(HttpMethod.POST, "/api/v1/repair-requests")
-                    .hasRole("CUSTOMER")
-                .requestMatchers(HttpMethod.GET,
-                        "/api/v1/repair-requests", "/api/v1/repair-requests/**")
+                .requestMatchers(HttpMethod.GET, "/internal/v1/repair-requests/*/product-reference")
+                    .hasAuthority("SCOPE_booking.product.read")
+                .requestMatchers(HttpMethod.POST, "/api/v1/repair-requests").hasRole("CUSTOMER")
+                .requestMatchers(HttpMethod.GET, "/api/v1/repair-requests", "/api/v1/repair-requests/**")
                     .hasRole("CUSTOMER")
                 .anyRequest().authenticated())
-            .oauth2ResourceServer(oauth2 -> oauth2
-                .jwt(jwt -> jwt.jwtAuthenticationConverter(authenticationConverter)));
-
+            .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(authenticationConverter)));
         return http.build();
     }
 
@@ -51,38 +43,22 @@ public class SecurityConfig {
         List<GrantedAuthority> authorities = new ArrayList<>();
         boolean internalServiceToken = "RS256".equals(jwt.getHeaders().get("alg"))
                 && (jwt.getClaims().containsKey("client_id")
-                    || jwt.getClaims().containsKey("scope")
-                    || jwt.getClaims().containsKey("scp"));
-
-        // Customer roles are accepted only from the existing HS256 token path.
+                    || jwt.getClaims().containsKey("scope") || jwt.getClaims().containsKey("scp"));
         if (!internalServiceToken) {
             Object roles = jwt.getClaims().get("roles");
-            if (roles instanceof Collection<?> roleValues) {
-                roleValues.stream().filter(String.class::isInstance)
-                        .map(String.class::cast)
-                        .map(SimpleGrantedAuthority::new)
-                        .forEach(authorities::add);
-            } else if (roles instanceof String role) {
-                authorities.add(new SimpleGrantedAuthority(role));
-            }
+            if (roles instanceof Collection<?> values) values.stream().filter(String.class::isInstance)
+                    .map(String.class::cast).map(SimpleGrantedAuthority::new).forEach(authorities::add);
+            else if (roles instanceof String role) authorities.add(new SimpleGrantedAuthority(role));
         }
-
-        // Machine scopes are accepted only from Identity's RS256 token path.
         if (internalServiceToken) {
             Object scopes = jwt.getClaims().get("scope");
             if (scopes == null) scopes = jwt.getClaims().get("scp");
-            if (scopes instanceof String scopeString) {
-                for (String scope : scopeString.split("\\s+")) {
-                    if (!scope.isBlank()) {
-                        authorities.add(new SimpleGrantedAuthority("SCOPE_" + scope));
-                    }
-                }
-            } else if (scopes instanceof Collection<?> scopeValues) {
-                scopeValues.stream().filter(String.class::isInstance)
-                        .map(String.class::cast)
-                        .map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope))
-                        .forEach(authorities::add);
-            }
+            if (scopes instanceof String value) {
+                for (String scope : value.split("\\s+")) if (!scope.isBlank())
+                    authorities.add(new SimpleGrantedAuthority("SCOPE_" + scope));
+            } else if (scopes instanceof Collection<?> values) values.stream().filter(String.class::isInstance)
+                    .map(String.class::cast).map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope))
+                    .forEach(authorities::add);
         }
         return authorities;
     }
