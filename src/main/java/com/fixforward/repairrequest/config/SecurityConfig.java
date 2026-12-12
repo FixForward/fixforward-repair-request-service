@@ -25,6 +25,8 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                .requestMatchers(HttpMethod.GET, "/internal/v1/repair-requests/*/provider-details")
+                    .hasAuthority("SCOPE_matching.read")
                 .requestMatchers(HttpMethod.GET, "/internal/v1/repair-requests/*/matching-snapshot")
                     .hasAuthority("SCOPE_matching.read")
                 .requestMatchers(HttpMethod.GET, "/internal/v1/repair-requests/*/notification-recipient")
