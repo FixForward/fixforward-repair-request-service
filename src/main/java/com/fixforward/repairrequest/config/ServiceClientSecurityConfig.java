@@ -18,11 +18,9 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 
-/** Validates Identity-issued RS256 machine tokens independently of customer HS256 JWTs. */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "fixforward.oauth2", name = "enabled", havingValue = "true")
 public class ServiceClientSecurityConfig {
-
     @Bean
     @Order(1)
     SecurityFilterChain serviceClientSecurityFilterChain(
@@ -30,31 +28,26 @@ public class ServiceClientSecurityConfig {
             @Value("${fixforward.oauth2.resource-server.jwk-set-uri}") String jwkSetUri,
             @Value("${fixforward.oauth2.resource-server.issuer}") String issuer,
             @Value("${fixforward.oauth2.resource-server.audience}") String audience) throws Exception {
-
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
-        OAuth2TokenValidator<Jwt> audienceValidator = jwt ->
-                jwt.getAudience().contains(audience)
-                        ? OAuth2TokenValidatorResult.success()
-                        : OAuth2TokenValidatorResult.failure(
-                                new OAuth2Error("invalid_token", "Required audience is missing", null));
+        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience().contains(audience)
+                ? OAuth2TokenValidatorResult.success()
+                : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Required audience is missing", null));
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(issuer), audienceValidator));
-
         JwtGrantedAuthoritiesConverter scopes = new JwtGrantedAuthoritiesConverter();
         scopes.setAuthoritiesClaimName("scope");
         scopes.setAuthorityPrefix("SCOPE_");
         JwtAuthenticationConverter authentication = new JwtAuthenticationConverter();
         authentication.setJwtGrantedAuthoritiesConverter(scopes);
-
         http.securityMatcher("/internal/v1/repair-requests/**")
-                .csrf(csrf -> csrf.disable())
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/internal/v1/repair-requests/*/matching-snapshot").hasAuthority("SCOPE_matching.read")
-                        .anyRequest().denyAll())
-                .oauth2ResourceServer(oauth2 -> oauth2
-                        .jwt(jwt -> jwt.decoder(decoder).jwtAuthenticationConverter(authentication)));
-
+            .csrf(csrf -> csrf.disable())
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/internal/v1/repair-requests/*/matching-snapshot").hasAuthority("SCOPE_matching.read")
+                .requestMatchers("/internal/v1/repair-requests/*/notification-recipient").hasAuthority("SCOPE_notification.recipient.read")
+                .requestMatchers("/internal/v1/repair-requests/*/product-reference").hasAuthority("SCOPE_booking.product.read")
+                .anyRequest().denyAll())
+            .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.decoder(decoder).jwtAuthenticationConverter(authentication)));
         return http.build();
     }
 }
