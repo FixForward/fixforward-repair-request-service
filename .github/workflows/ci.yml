@@ -23,7 +23,44 @@ jobs:
           cache: maven
 
       - name: Run tests and package service
-        run: ./mvnw --batch-mode --no-transfer-progress verify
+        run: chmod +x ./mvnw && ./mvnw --batch-mode --no-transfer-progress verify
 
       - name: Build Docker image
-        run: docker build --tag fixforward/repair-request-service:${{ github.sha }} .
+        run: docker build --pull --tag fixforward/repair-request-service:${{ github.sha }} .
+
+      - name: Start complete Docker Compose stack and verify service health
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > .env <<'EOF'
+          DB_NAME=repair_request_ci
+          DB_USERNAME=repair_request_ci
+          DB_PASSWORD=repair_request_ci_password
+          JWT_SECRET=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+          RABBITMQ_USERNAME=repair_request_ci
+          RABBITMQ_PASSWORD=repair_request_ci_password
+          REPAIR_REQUEST_HOST_PORT=18081
+          REPAIR_REQUEST_DB_HOST_PORT=15433
+          RABBITMQ_HOST_PORT=15673
+          RABBITMQ_MANAGEMENT_HOST_PORT=16673
+          EOF
+          docker compose -f compose.yaml up --build --detach
+          healthy=false
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:18081/actuator/health >/dev/null; then
+              healthy=true
+              break
+            fi
+            sleep 3
+          done
+          if [ "$healthy" != true ]; then
+            docker compose -f compose.yaml logs
+            exit 1
+          fi
+          docker compose -f compose.yaml exec -T repair-request-service sh -c 'test "$(id -u)" -ne 0 && test -s /app/app.jar'
+
+      - name: Stop Docker Compose stack
+        if: always()
+        run: |
+          docker compose -f compose.yaml down --volumes --remove-orphans || true
+          rm -f .env
