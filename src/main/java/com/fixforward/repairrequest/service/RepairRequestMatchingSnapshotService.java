@@ -2,6 +2,7 @@ package com.fixforward.repairrequest.service;
 
 import com.fixforward.repairrequest.dto.response.MatchingSnapshotResponse;
 import com.fixforward.repairrequest.dto.response.NotificationRecipientResponse;
+import com.fixforward.repairrequest.dto.response.RepairRequestProductReferenceResponse;
 import com.fixforward.repairrequest.entity.RepairRequest;
 import com.fixforward.repairrequest.entity.RepairRequestStatus;
 import com.fixforward.repairrequest.repository.RepairRequestRepository;
@@ -17,58 +18,49 @@ import java.util.UUID;
 public class RepairRequestMatchingSnapshotService {
     private final RepairRequestRepository repairRequestRepository;
 
-    public RepairRequestMatchingSnapshotService(
-            RepairRequestRepository repairRequestRepository) {
+    public RepairRequestMatchingSnapshotService(RepairRequestRepository repairRequestRepository) {
         this.repairRequestRepository = repairRequestRepository;
     }
 
     @Transactional(readOnly = true)
     public NotificationRecipientResponse getNotificationRecipient(UUID repairRequestId) {
-        RepairRequest request = repairRequestRepository.findById(repairRequestId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "REPAIR_REQUEST_NOT_FOUND"));
+        RepairRequest request = findRepairRequest(repairRequestId);
         return new NotificationRecipientResponse(request.getId(), request.getCustomerId());
     }
 
     @Transactional(readOnly = true)
+    public RepairRequestProductReferenceResponse getProductReference(UUID repairRequestId) {
+        RepairRequest request = findRepairRequest(repairRequestId);
+        return new RepairRequestProductReferenceResponse(
+                request.getId(), request.getCustomerId(), request.getProductId());
+    }
+
+    @Transactional(readOnly = true)
     public MatchingSnapshotResponse getSnapshot(UUID repairRequestId) {
-        RepairRequest request = repairRequestRepository.findById(repairRequestId)
+        RepairRequest request = findRepairRequest(repairRequestId);
+        if (request.getStatus() != RepairRequestStatus.READY_FOR_MATCHING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "REPAIR_REQUEST_NOT_READY_FOR_MATCHING");
+        }
+        if (request.getCustomerId() == null || request.getAssessmentId() == null
+                || request.getProductCategoryId() == null || blank(request.getServiceCity())
+                || blank(request.getServiceState()) || blank(request.getServiceCountry())
+                || blank(request.getFaultCategory()) || request.getRequiredSkills() == null
+                || request.getRequiredSkills().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "MATCHING_SNAPSHOT_INCOMPLETE");
+        }
+        return new MatchingSnapshotResponse(
+                request.getId(), request.getCustomerId(), request.getStatus().name(),
+                request.getAssessmentId(), request.getProductId(), request.getProductCategoryId(),
+                request.getFaultCategory(), List.copyOf(request.getRequiredSkills()),
+                new MatchingSnapshotResponse.ServiceLocation(
+                        request.getServiceCity(), request.getServiceState(),
+                        request.getServicePostalCode(), request.getServiceCountry()), 1);
+    }
+
+    private RepairRequest findRepairRequest(UUID repairRequestId) {
+        return repairRequestRepository.findById(repairRequestId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "REPAIR_REQUEST_NOT_FOUND"));
-
-        if (request.getStatus() != RepairRequestStatus.READY_FOR_MATCHING) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "REPAIR_REQUEST_NOT_READY_FOR_MATCHING");
-        }
-
-        if (request.getCustomerId() == null
-                || request.getAssessmentId() == null
-                || request.getProductCategoryId() == null
-                || blank(request.getServiceCity())
-                || blank(request.getServiceState())
-                || blank(request.getServiceCountry())
-                || blank(request.getFaultCategory())
-                || request.getRequiredSkills() == null
-                || request.getRequiredSkills().isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "MATCHING_SNAPSHOT_INCOMPLETE");
-        }
-
-        return new MatchingSnapshotResponse(
-                request.getId(),
-                request.getCustomerId(),
-                request.getStatus().name(),
-                request.getAssessmentId(),
-                request.getProductId(),
-                request.getProductCategoryId(),
-                request.getFaultCategory(),
-                List.copyOf(request.getRequiredSkills()),
-                new MatchingSnapshotResponse.ServiceLocation(
-                        request.getServiceCity(),
-                        request.getServiceState(),
-                        request.getServicePostalCode(),
-                        request.getServiceCountry()),
-                1);
     }
 
     private boolean blank(String value) {
