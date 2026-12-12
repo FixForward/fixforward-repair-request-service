@@ -397,3 +397,8 @@ The agreed authentication propagation flow is:
 - Flyway
 - Bean Validation
 - PostgreSQL Testcontainers
+
+
+## 7. Internal provider repair-request details (R9)
+
+Matching Service may call `GET /internal/v1/repair-requests/{repairRequestId}/provider-details` with a service token carrying `SCOPE_matching.read`. This endpoint is not exposed to browser clients or provider JWTs. It returns the request/product/category/assessment references, fault category, required skills, service location, reported fault description, error code, additional information, attachment document IDs and timestamps. It deliberately omits customer ID, name, email, phone and other customer contact information. Matching Service must first verify that the authenticated provider is present in the persisted candidate list before returning this snapshot through the provider inbox. The endpoint is limited to requests in `READY_FOR_MATCHING` or `MATCHED` states.

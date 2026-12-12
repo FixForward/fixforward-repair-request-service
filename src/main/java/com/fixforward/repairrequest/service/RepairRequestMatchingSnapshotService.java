@@ -3,6 +3,7 @@ package com.fixforward.repairrequest.service;
 import com.fixforward.repairrequest.dto.response.MatchingSnapshotResponse;
 import com.fixforward.repairrequest.dto.response.NotificationRecipientResponse;
 import com.fixforward.repairrequest.dto.response.RepairRequestProductReferenceResponse;
+import com.fixforward.repairrequest.dto.response.ProviderRepairRequestDetailsResponse;
 import com.fixforward.repairrequest.entity.RepairRequest;
 import com.fixforward.repairrequest.entity.RepairRequestStatus;
 import com.fixforward.repairrequest.repository.RepairRequestRepository;
@@ -55,6 +56,17 @@ public class RepairRequestMatchingSnapshotService {
                 new MatchingSnapshotResponse.ServiceLocation(
                         request.getServiceCity(), request.getServiceState(),
                         request.getServicePostalCode(), request.getServiceCountry()), 1);
+    }
+
+    @Transactional(readOnly = true)
+    public ProviderRepairRequestDetailsResponse getProviderDetails(UUID repairRequestId) {
+        RepairRequest request = findRepairRequest(repairRequestId);
+        if (request.getStatus() != RepairRequestStatus.READY_FOR_MATCHING
+                && request.getStatus() != RepairRequestStatus.MATCHED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "REPAIR_REQUEST_NOT_AVAILABLE_TO_MATCHING");
+        }
+        return ProviderRepairRequestDetailsResponse.from(request);
     }
 
     private RepairRequest findRepairRequest(UUID repairRequestId) {

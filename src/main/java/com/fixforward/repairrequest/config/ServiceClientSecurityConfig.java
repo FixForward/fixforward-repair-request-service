@@ -43,6 +43,7 @@ public class ServiceClientSecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/internal/v1/repair-requests/*/provider-details").hasAuthority("SCOPE_matching.read")
                 .requestMatchers("/internal/v1/repair-requests/*/matching-snapshot").hasAuthority("SCOPE_matching.read")
                 .requestMatchers("/internal/v1/repair-requests/*/notification-recipient").hasAuthority("SCOPE_notification.recipient.read")
                 .requestMatchers("/internal/v1/repair-requests/*/product-reference").hasAuthority("SCOPE_booking.product.read")
