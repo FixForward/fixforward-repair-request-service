@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.fixforward.repairrequest.dto.response.MatchingSnapshotResponse;
 import com.fixforward.repairrequest.dto.response.NotificationRecipientResponse;
 import com.fixforward.repairrequest.dto.response.RepairRequestProductReferenceResponse;
+import com.fixforward.repairrequest.dto.response.ProviderRepairRequestDetailsResponse;
 import com.fixforward.repairrequest.service.RepairRequestMatchingSnapshotService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,6 +29,11 @@ public class RepairRequestMatchingController {
     @GetMapping("/{repairRequestId}/product-reference")
     public RepairRequestProductReferenceResponse getProductReference(@PathVariable UUID repairRequestId) {
         return snapshotService.getProductReference(repairRequestId);
+    }
+
+    @GetMapping("/{repairRequestId}/provider-details")
+    public ProviderRepairRequestDetailsResponse getProviderDetails(@PathVariable UUID repairRequestId) {
+        return snapshotService.getProviderDetails(repairRequestId);
     }
 
     @GetMapping("/{repairRequestId}/matching-snapshot")
