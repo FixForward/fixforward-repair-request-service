@@ -4,7 +4,11 @@ COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 COPY src/ src/
 RUN sed -i 's/\r$//' ./mvnw && chmod +x ./mvnw \
-    && ./mvnw --batch-mode --no-transfer-progress -DskipTests package
+    && for attempt in 1 2 3 4 5; do \
+         ./mvnw --batch-mode --no-transfer-progress -DskipTests package && exit 0; \
+         if [ "$attempt" -eq 5 ]; then exit 1; fi; \
+         sleep "$((attempt * 10))"; \
+       done
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
