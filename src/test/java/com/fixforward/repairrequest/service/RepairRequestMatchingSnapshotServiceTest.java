@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -81,6 +82,8 @@ class RepairRequestMatchingSnapshotServiceTest {
         when(request.getServiceState()).thenReturn("Telangana");
         when(request.getServicePostalCode()).thenReturn("500001");
         when(request.getServiceCountry()).thenReturn("IN");
+        when(request.getRequestedAppointmentStart()).thenReturn(Instant.parse("2030-01-01T10:00:00Z"));
+        when(request.getRequestedAppointmentEnd()).thenReturn(Instant.parse("2030-01-01T12:00:00Z"));
 
         var snapshot = service.getSnapshot(id);
 
@@ -93,7 +96,9 @@ class RepairRequestMatchingSnapshotServiceTest {
         assertThat(snapshot.faultCategory()).isEqualTo("DRAINAGE");
         assertThat(snapshot.requiredSkills()).containsExactly("drainage");
         assertThat(snapshot.serviceLocation().city()).isEqualTo("Hyderabad");
-        assertThat(snapshot.snapshotVersion()).isEqualTo(1);
+        assertThat(snapshot.requestedAppointmentStart()).isEqualTo(Instant.parse("2030-01-01T10:00:00Z"));
+        assertThat(snapshot.requestedAppointmentEnd()).isEqualTo(Instant.parse("2030-01-01T12:00:00Z"));
+        assertThat(snapshot.snapshotVersion()).isEqualTo(2);
     }
 
     private RepairRequest baseRequest(RepairRequestStatus status) {

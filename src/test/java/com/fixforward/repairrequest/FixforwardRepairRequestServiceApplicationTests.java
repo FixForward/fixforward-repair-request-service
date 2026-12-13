@@ -428,6 +428,8 @@ class FixforwardRepairRequestServiceApplicationTests {
                 {
                     "customerId": "%s",
                     "productId": "%s",
+                    "requestedAppointmentStart": "2030-01-01T10:00:00Z",
+                    "requestedAppointmentEnd": "2030-01-01T12:00:00Z",
                     "serviceLocation": {
                         "city": "Hyderabad",
                         "state": "Telangana",
@@ -517,6 +519,8 @@ class FixforwardRepairRequestServiceApplicationTests {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "requestedAppointmentStart": "2030-01-01T10:00:00Z",
+                    "requestedAppointmentEnd": "2030-01-01T12:00:00Z",
                     "serviceLocation": {
                         "city": "Hyderabad",
                         "state": "Telangana",
@@ -576,6 +580,8 @@ class FixforwardRepairRequestServiceApplicationTests {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "requestedAppointmentStart": "2030-01-01T10:00:00Z",
+                    "requestedAppointmentEnd": "2030-01-01T12:00:00Z",
                     "faultDetails": {
                         "faultDescription": "   ",
                         "errorCode": null,
@@ -634,6 +640,8 @@ class FixforwardRepairRequestServiceApplicationTests {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "requestedAppointmentStart": "2030-01-01T10:00:00Z",
+                    "requestedAppointmentEnd": "2030-01-01T12:00:00Z",
                     "faultDetails": {
                         "faultDescription": "Machine is not draining",
                         "errorCode": null,
@@ -782,6 +790,8 @@ class FixforwardRepairRequestServiceApplicationTests {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "requestedAppointmentStart": "2030-01-01T10:00:00Z",
+                    "requestedAppointmentEnd": "2030-01-01T12:00:00Z",
                     "serviceLocation": {
                         "city": "Hyderabad",
                         "state": "Telangana",
@@ -810,6 +820,8 @@ class FixforwardRepairRequestServiceApplicationTests {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "requestedAppointmentStart": "2030-01-01T10:00:00Z",
+                    "requestedAppointmentEnd": "2030-01-01T12:00:00Z",
                     "serviceLocation": {
                         "city": "Hyderabad",
                         "state": "Telangana",
@@ -846,6 +858,8 @@ class FixforwardRepairRequestServiceApplicationTests {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "requestedAppointmentStart": "2030-01-01T10:00:00Z",
+                    "requestedAppointmentEnd": "2030-01-01T12:00:00Z",
                     "serviceLocation": {
                         "city": "Hyderabad",
                         "state": "Telangana",
@@ -878,6 +892,8 @@ class FixforwardRepairRequestServiceApplicationTests {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "requestedAppointmentStart": "2030-01-01T10:00:00Z",
+                    "requestedAppointmentEnd": "2030-01-01T12:00:00Z",
                     "serviceLocation": {
                         "city": "Hyderabad",
                         "state": "Telangana",

@@ -41,6 +41,8 @@ The customer identity must never be supplied or controlled by the request body.
 ```json
 {
   "productId": "660e8400-e29b-41d4-a716-446655440000",
+  "requestedAppointmentStart": "2035-06-01T10:00:00Z",
+  "requestedAppointmentEnd": "2035-06-01T12:00:00Z",
   "faultDetails": {
     "faultDescription": "Washing machine is not draining",
     "errorCode": null,
@@ -66,6 +68,8 @@ The `attachmentDocumentIds` property is optional.
 ```json
 {
   "productId": "660e8400-e29b-41d4-a716-446655440000",
+  "requestedAppointmentStart": "2035-06-01T10:00:00Z",
+  "requestedAppointmentEnd": "2035-06-01T12:00:00Z",
   "faultDetails": {
     "faultDescription": "Washing machine is not draining",
     "errorCode": null,
@@ -87,6 +91,8 @@ An omitted, null, or empty attachment list represents a repair request without a
 | Field | Type | Required | Description |
 |---|---|---|---|
 | productId | UUID | Yes | Product reference |
+| requestedAppointmentStart | ISO-8601 instant | Yes | Requested appointment start; must be in the future |
+| requestedAppointmentEnd | ISO-8601 instant | Yes | Requested appointment end; must be in the future and after the start |
 | faultDetails | Object | Yes | Fault information |
 | faultDetails.faultDescription | String | Yes | Description of the fault |
 | faultDetails.errorCode | String | No | Error code, maximum 100 characters |
@@ -234,6 +240,8 @@ HTTP `201 Created`
   "id": "770e8400-e29b-41d4-a716-446655440000",
   "customerId": "550e8400-e29b-41d4-a716-446655440000",
   "productId": "660e8400-e29b-41d4-a716-446655440000",
+  "requestedAppointmentStart": "2035-06-01T10:00:00Z",
+  "requestedAppointmentEnd": "2035-06-01T12:00:00Z",
   "attachmentDocumentIds": [
     "990e8400-e29b-41d4-a716-446655440000",
     "aa0e8400-e29b-41d4-a716-446655440000"
