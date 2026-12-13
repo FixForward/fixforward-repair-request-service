@@ -1,9 +1,8 @@
 .git
+.github
 .env
 .env.*
 !.env.example
+target/
+node_modules/
 *.log
-postman/
-docs/
-.idea/
-.vscode/
