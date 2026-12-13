@@ -36,6 +36,8 @@ public class RepairRequestService {
             UUID productCategoryId) {
         RepairRequest repairRequest = new RepairRequest(customerId, request.getProductId());
         repairRequest.setProductCategoryId(productCategoryId);
+        repairRequest.setRequestedAppointmentWindow(
+                request.getRequestedAppointmentStart(), request.getRequestedAppointmentEnd());
 
         var location = request.getServiceLocation();
         if (location == null) {

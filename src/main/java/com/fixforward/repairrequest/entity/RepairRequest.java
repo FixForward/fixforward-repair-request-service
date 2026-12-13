@@ -1,5 +1,6 @@
 package com.fixforward.repairrequest.entity;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +59,12 @@ public class RepairRequest {
 
     @Column(name = "service_country", length = 2)
     private String serviceCountry;
+
+    @Column(name = "requested_appointment_start")
+    private Instant requestedAppointmentStart;
+
+    @Column(name = "requested_appointment_end")
+    private Instant requestedAppointmentEnd;
 
     @Column(name = "assessment_id")
     private UUID assessmentId;
@@ -125,6 +132,14 @@ public class RepairRequest {
         this.serviceCountry = country;
     }
 
+    public void setRequestedAppointmentWindow(Instant start, Instant end) {
+        if (start == null || end == null || !end.isAfter(start)) {
+            throw new IllegalArgumentException("A valid requested appointment window is required.");
+        }
+        this.requestedAppointmentStart = start;
+        this.requestedAppointmentEnd = end;
+    }
+
     public void recordAssessment(UUID assessmentId, String faultCategory, List<String> requiredSkills) {
         this.assessmentId = assessmentId;
         this.faultCategory = faultCategory;
@@ -140,6 +155,8 @@ public class RepairRequest {
     public String getServiceState() { return serviceState; }
     public String getServicePostalCode() { return servicePostalCode; }
     public String getServiceCountry() { return serviceCountry; }
+    public Instant getRequestedAppointmentStart() { return requestedAppointmentStart; }
+    public Instant getRequestedAppointmentEnd() { return requestedAppointmentEnd; }
     public UUID getAssessmentId() { return assessmentId; }
     public String getFaultCategory() { return faultCategory; }
     public List<String> getRequiredSkills() { return requiredSkills; }

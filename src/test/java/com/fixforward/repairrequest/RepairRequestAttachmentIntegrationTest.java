@@ -144,6 +144,8 @@ class RepairRequestAttachmentIntegrationTest {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "requestedAppointmentStart": "2030-01-01T10:00:00Z",
+                    "requestedAppointmentEnd": "2030-01-01T12:00:00Z",
                     "faultDetails": {
                         "faultDescription": "Washing machine is not draining",
                         "errorCode": null,
@@ -244,6 +246,8 @@ class RepairRequestAttachmentIntegrationTest {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "requestedAppointmentStart": "2030-01-01T10:00:00Z",
+                    "requestedAppointmentEnd": "2030-01-01T12:00:00Z",
                     "faultDetails": {
                         "faultDescription": "Refrigerator is not cooling",
                         "errorCode": null,
@@ -329,6 +333,8 @@ class RepairRequestAttachmentIntegrationTest {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "requestedAppointmentStart": "2030-01-01T10:00:00Z",
+                    "requestedAppointmentEnd": "2030-01-01T12:00:00Z",
                     "faultDetails": {
                         "faultDescription": "Television display is blank",
                         "errorCode": null,
@@ -394,6 +400,8 @@ class RepairRequestAttachmentIntegrationTest {
         String requestBody = """
                 {
                     "productId": "%s",
+                    "requestedAppointmentStart": "2030-01-01T10:00:00Z",
+                    "requestedAppointmentEnd": "2030-01-01T12:00:00Z",
                     "faultDetails": {
                         "faultDescription": "Dishwasher does not drain",
                         "errorCode": null,

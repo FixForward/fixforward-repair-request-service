@@ -46,7 +46,10 @@ public class RepairRequestMatchingSnapshotService {
                 || request.getProductCategoryId() == null || blank(request.getServiceCity())
                 || blank(request.getServiceState()) || blank(request.getServiceCountry())
                 || blank(request.getFaultCategory()) || request.getRequiredSkills() == null
-                || request.getRequiredSkills().isEmpty()) {
+                || request.getRequiredSkills().isEmpty()
+                || request.getRequestedAppointmentStart() == null
+                || request.getRequestedAppointmentEnd() == null
+                || !request.getRequestedAppointmentEnd().isAfter(request.getRequestedAppointmentStart())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "MATCHING_SNAPSHOT_INCOMPLETE");
         }
         return new MatchingSnapshotResponse(
@@ -55,7 +58,8 @@ public class RepairRequestMatchingSnapshotService {
                 request.getFaultCategory(), List.copyOf(request.getRequiredSkills()),
                 new MatchingSnapshotResponse.ServiceLocation(
                         request.getServiceCity(), request.getServiceState(),
-                        request.getServicePostalCode(), request.getServiceCountry()), 1);
+                        request.getServicePostalCode(), request.getServiceCountry()),
+                request.getRequestedAppointmentStart(), request.getRequestedAppointmentEnd(), 2);
     }
 
     @Transactional(readOnly = true)

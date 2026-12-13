@@ -2,6 +2,7 @@ package com.fixforward.repairrequest.dto.response;
 
 import java.util.List;
 import java.util.UUID;
+import java.time.Instant;
 
 public record MatchingSnapshotResponse(
         UUID repairRequestId,
@@ -13,6 +14,8 @@ public record MatchingSnapshotResponse(
         String faultCategory,
         List<String> requiredSkills,
         ServiceLocation serviceLocation,
+        Instant requestedAppointmentStart,
+        Instant requestedAppointmentEnd,
         int snapshotVersion) {
 
     public record ServiceLocation(

@@ -1,6 +1,7 @@
 package com.fixforward.repairrequest.dto.response;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -12,6 +13,8 @@ public record RepairRequestResponse(
         UUID customerId,
         UUID productId,
         RepairRequestStatus status,
+        Instant requestedAppointmentStart,
+        Instant requestedAppointmentEnd,
         List<UUID> attachmentDocumentIds,
         FaultDetailsResponse faultDetails,
         LocalDateTime createdAt,
@@ -25,6 +28,8 @@ public record RepairRequestResponse(
                 request.getCustomerId(),
                 request.getProductId(),
                 request.getStatus(),
+                request.getRequestedAppointmentStart(),
+                request.getRequestedAppointmentEnd(),
                 List.copyOf(request.getAttachmentDocumentIds()),
                 FaultDetailsResponse.from(request.getFaultDetails()),
                 request.getCreatedAt(),

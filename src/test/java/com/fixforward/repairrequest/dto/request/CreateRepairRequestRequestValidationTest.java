@@ -3,6 +3,8 @@ package com.fixforward.repairrequest.dto.request;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Instant;
+
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
@@ -48,6 +50,8 @@ class CreateRepairRequestRequestValidationTest {
         request.setFaultDetails(fault);
         request.setServiceLocation(new ServiceLocationRequest(
                 "Hyderabad", "Telangana", "500001", "IN"));
+        request.setRequestedAppointmentStart(Instant.parse("2030-01-01T10:00:00Z"));
+        request.setRequestedAppointmentEnd(Instant.parse("2030-01-01T12:00:00Z"));
         return request;
     }
 }
